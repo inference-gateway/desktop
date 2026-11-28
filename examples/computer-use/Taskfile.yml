@@ -38,13 +38,13 @@ tasks:
         yq -i '(load_str("{{.USER_DATA}}") + load_str("mock-scenarios.sh")) as $user_data | .workspaces = ((.workspaces // []) | map(select(.name != "{{.WORKSPACE}}"))) + [load("workspace.yaml") | . * {"user_data": $user_data} | .env.INFER_AGENT_MODEL = "{{.MODEL}}"{{$provider := splitList "/" .MODEL | first}}{{if ne $provider "mock"}} | del(.env.INFER_GATEWAY_MOCK) | del(.env.INFER_GATEWAY_MOCK_SCENARIOS) | . * {"gateway_env": ["{{upper $provider}}_API_KEY"]}{{end}}]' {{.INFER_DIR}}/daemon.yaml
 
   agents:install:
-    desc: Copy the researcher, writer and tester agents into ~/.infer/agents, refusing to overwrite an agent of your own
+    desc: Copy anna, sara and jeff, the researcher, writer and tester, into ~/.infer/agents, refusing to overwrite an agent of your own
     preconditions:
-      - sh: 'for agent in researcher writer tester; do [ ! -e {{.INFER_DIR}}/agents/$agent.md ] || grep -q "^workspace: {{.WORKSPACE}}$" {{.INFER_DIR}}/agents/$agent.md || exit 1; done'
-        msg: ~/.infer/agents already holds a researcher, writer or tester agent of your own - move it aside first
+      - sh: 'for agent in anna sara jeff; do [ ! -e {{.INFER_DIR}}/agents/$agent.md ] || grep -q "^workspace: {{.WORKSPACE}}$" {{.INFER_DIR}}/agents/$agent.md || exit 1; done'
+        msg: ~/.infer/agents already holds an anna, sara or jeff of your own - move it aside first
     cmds:
       - mkdir -p {{.INFER_DIR}}/agents
-      - 'for agent in researcher writer tester; do sed "s|^model: .*|model: {{.MODEL}}|" agents/$agent.md > {{.INFER_DIR}}/agents/$agent.md; done'
+      - 'for agent in anna sara jeff; do sed "s|^model: .*|model: {{.MODEL}}|" agents/$agent.md > {{.INFER_DIR}}/agents/$agent.md; done'
 
   pods:
     desc: List the computers - one Orchestrator and pod per chat
@@ -55,5 +55,5 @@ tasks:
     desc: Delete the cluster and take the workspace and the agents back out of ~/.infer
     cmds:
       - ctlptl delete -f Cluster.yaml
-      - 'for agent in researcher writer tester; do ! grep -qs "^workspace: {{.WORKSPACE}}$" {{.INFER_DIR}}/agents/$agent.md || rm {{.INFER_DIR}}/agents/$agent.md; done'
+      - 'for agent in anna sara jeff; do ! grep -qs "^workspace: {{.WORKSPACE}}$" {{.INFER_DIR}}/agents/$agent.md || rm {{.INFER_DIR}}/agents/$agent.md; done'
       - yq -i 'del(.workspaces[] | select(.name == "{{.WORKSPACE}}"))' {{.INFER_DIR}}/daemon.yaml
