@@ -1,6 +1,6 @@
 import { Avatar, Style } from "@dicebear/core";
 import bottts from "@dicebear/styles/bottts.json";
-import type { Conversation, MarkdownAgent } from "./tauri";
+import type { Conversation, MarkdownAgent, RoomAgent } from "./tauri";
 
 export type AgentFace =
   { kind: "picture"; src: string } | { kind: "emoji"; emoji: string } | { kind: "initial"; letter: string };
@@ -32,6 +32,14 @@ export function agentFace(agent: Pick<MarkdownAgent, "name" | "emoji" | "avatar"
   if (emoji) return { kind: "emoji", emoji };
   if (agent.name) return { kind: "picture", src: generatedRobot(agent.name) };
   return { kind: "initial", letter: "?" };
+}
+
+/** The agents a person made, as the CLI's listing marks them: its built-in
+ * subagents (explore, plan, general-purpose, main) are seeded into the same
+ * directory and must not show as agents to chat with. */
+export function ownAgents(listed: MarkdownAgent[], seats: Pick<RoomAgent, "name" | "built_in">[]): MarkdownAgent[] {
+  const builtIn = new Set(seats.filter((seat) => seat.built_in).map((seat) => seat.name));
+  return listed.filter((agent) => !builtIn.has(agent.name));
 }
 
 /** The agent each top-level chat runs as, as the CLI's listing records it. A

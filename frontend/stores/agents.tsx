@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ownAgents } from "@/lib/agents";
 import { api, type MarkdownAgent } from "@/lib/tauri";
 import { useSidebar } from "@/stores/sidebar";
 
@@ -11,7 +12,8 @@ function useAgentsStore() {
 
   const loadAgents = useCallback(async () => {
     try {
-      setAgents(await api.listMarkdownAgents());
+      const listed = await api.listMarkdownAgents();
+      setAgents(ownAgents(listed, await api.listRoomAgents().catch(() => [])));
     } catch (e) {
       console.error("Failed to load agents:", e);
     }
