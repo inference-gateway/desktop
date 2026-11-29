@@ -67,6 +67,23 @@ scenarios:
     turns:
       - content: "The release notes look good."
 
+  # A member's answer streams slowly, so the room shows it at work long enough
+  # to stop it from the header (used by room-stop-member).
+  - name: room-member-slow
+    match: '(?i)write a long story'
+    turns:
+      - chunk_size: 16
+        delay_ms: 400
+        content: |
+          Once upon a time, in a repository far away, a reviewer was asked for a
+          story. It began slowly, one line at a time, so that anyone watching
+          the room would see it at work. The story had a beginning, where the
+          build was green. It had a middle, where a flaky test appeared on a
+          Friday afternoon. And it would have had an end, with the test fixed
+          and the release cut, had nobody stopped it. But this story streams on
+          purpose, chunk by chunk, for as long as it takes someone to press
+          the stop button beside the reviewer's name, and then it ends there.
+
   - name: write-approved
     match: '(?i)create a file named approved\.txt'
     turns:

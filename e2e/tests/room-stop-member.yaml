@@ -1,0 +1,31 @@
+name: a room member at work is stopped from the room's header
+narration:
+  - "Show the rooms in the sidebar."
+  - "Open the default public room."
+  - "The room opens, empty so far."
+  - "Ask the seeded reviewer for a story - its answer streams slowly."
+  - "The reviewer is working, so the header offers to stop it."
+  - "Stop the reviewer mid-answer."
+  - "The room notes that the reviewer was stopped."
+  - "The reviewer is idle again, with nothing left to stop."
+steps:
+  - click:
+      button: "Filter rooms"
+  - click:
+      button: "Select room public"
+  - wait_for:
+      text: "No posts in #public yet."
+      timeout: 30
+  - send: "@reviewer write a long story"
+  - wait_for:
+      button: "Stop reviewer"
+      timeout: 60
+  - click:
+      button: "Stop reviewer"
+  - wait_for:
+      text: "reviewer was stopped."
+      timeout: 30
+  - wait_gone:
+      button: "Stop reviewer"
+      timeout: 15
+model_agent: reviewer

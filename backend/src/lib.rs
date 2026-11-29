@@ -310,6 +310,7 @@ pub fn run() {
             composer::get_composer,
             rooms::list_rooms,
             rooms::post_room,
+            rooms::stop_room,
             rooms::follow_room,
             rooms::leave_room,
             room_config::read_rooms_settings,

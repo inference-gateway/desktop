@@ -8,6 +8,7 @@ import {
   roomOfChat,
   roomSeats,
   routedTo,
+  stopCommand,
   validRoomName,
 } from "./rooms";
 import type { RoomPost } from "./tauri";
@@ -90,4 +91,12 @@ test("all agents seats the wildcard and keeps only the built-ins picked beside i
   expect(roomSeats(true, ["reviewer", "main"], builtIns)).toEqual(["*", "main"]);
   expect(roomSeats(false, ["reviewer", "main"], builtIns)).toEqual(["reviewer", "main"]);
   expect(roomSeats(false, ["*", "reviewer"], builtIns)).toEqual(["reviewer"]);
+});
+
+test("a /stop typed in a room names one member, or everyone at work", () => {
+  expect(stopCommand("/stop sara")).toEqual({ member: "sara" });
+  expect(stopCommand("  /stop  @sara ")).toEqual({ member: "sara" });
+  expect(stopCommand("/stop")).toEqual({ member: null });
+  expect(stopCommand("Can you stop Sara?")).toBeNull();
+  expect(stopCommand("/stopping by")).toBeNull();
 });

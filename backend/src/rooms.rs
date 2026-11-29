@@ -74,6 +74,25 @@ pub(crate) async fn post_room(
     .await
 }
 
+/// Stops the members at work in `room`, or the one `member` names, and answers
+/// the daemon's `room_stopped`: who was stopped, nobody when nobody was at work.
+#[tauri::command]
+pub(crate) async fn stop_room(
+    app: tauri::AppHandle,
+    room: String,
+    member: Option<String>,
+) -> Result<Value, String> {
+    blocking(move || {
+        crate::cli::daemon::ask(
+            || binding(&app),
+            json!({ "type": "stop_room", "room": room, "member": member.unwrap_or_default() }),
+            ROOM_TIMEOUT,
+            |frame| answer_of(frame, "room_stopped"),
+        )
+    })
+    .await
+}
+
 /// Follows `room` on a connection of its own and answers its `room_snapshot`.
 /// Every later frame of the room goes to `on_event` until `leave_room`, and a
 /// second follow of the same room replaces the first.

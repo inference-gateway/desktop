@@ -141,6 +141,7 @@ commands.allow = [
     "get_composer",
     "list_rooms",
     "post_room",
+    "stop_room",
     "follow_room",
     "leave_room",
     "read_rooms_settings",

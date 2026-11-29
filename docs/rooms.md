@@ -38,3 +38,9 @@ The desktop starts its gateway with the Decisions API the router asks, unless `r
 ## A member's own chat
 
 Every member's post has a button to its own chat in the room, where its work, its questions and its approvals live. A member waiting on an approval or a question shows in a bar above the posts, with the same way to its chat, so you answer it there.
+
+## Stopping a member
+
+A member that is working or waiting carries **Stop <agent>** after its name in the room's header. The daemon interrupts its run, drops the posts it still held, closes a call it was waiting on, and the room notes `<agent> was stopped.` Typing `/stop sara` in the composer does the same, and `/stop` alone stops every member at work. The status bar says who was stopped, or that nobody was. A post is not a command, so `can you stop sara?` only reaches whoever the router sends it to.
+
+**Try in mock mode:** open `public` and send `@reviewer write a long story`. The reviewer's answer streams slowly, and **Stop reviewer** beside its name ends the turn, with `reviewer was stopped.` in the room.

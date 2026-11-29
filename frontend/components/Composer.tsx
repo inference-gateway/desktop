@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { withReply } from "@/lib/reply";
+import { stopCommand } from "@/lib/rooms";
 import { subagentParentId } from "@/lib/transcript";
 import { useDesktop } from "@/store";
 import { useAgents } from "@/stores/agents";
@@ -334,7 +335,7 @@ export function Composer() {
   const { drivenId } = useComputers();
   const { setStatus, setError } = useStatusActions();
   const { composer } = useComposer();
-  const { openRoom, postToRoom } = useRooms();
+  const { openRoom, postToRoom, stopMembers } = useRooms();
   const menuContext = openRoom ? "room" : "chat";
   const menuAgents = openRoom
     ? openRoom.room.members.map(
@@ -563,7 +564,9 @@ export function Composer() {
   const onSend = () => {
     const composer = composerRef.current;
     if (openRoom && composer) {
-      void postToRoom(composer.value.trim());
+      const text = composer.value.trim();
+      const stop = stopCommand(text);
+      void (stop ? stopMembers(stop.member) : postToRoom(text));
       composer.value = "";
       autoGrow(composer);
       setMention(null);

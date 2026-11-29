@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { ArrowRight, Hash, MessageSquare, User } from "lucide-react";
+import { ArrowRight, Hash, MessageSquare, Square, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, type RoomActivity, type RoomMember, type RoomPost } from "@/lib/tauri";
 import { handleLinkClick, renderMarkdown } from "@/lib/markdown";
@@ -18,8 +18,10 @@ const ACTIVITY: Record<RoomActivity, { label: string; dot: string }> = {
   idle: { label: "idle", dot: "bg-muted-foreground/40" },
 };
 
-/** A member in the room's header: its name and role, and what it is doing. */
+/** A member in the room's header: its name and role, what it is doing, and a
+ * way to stop it while it works or waits. */
 function MemberStatus({ member }: { member: RoomMember }) {
+  const { stopMembers } = useRooms();
   const activity = ACTIVITY[member.activity ?? "idle"];
   const busy = member.activity === "running" || member.activity === "waiting";
   return (
@@ -31,6 +33,16 @@ function MemberStatus({ member }: { member: RoomMember }) {
       <span className={cn("h-2 w-2 shrink-0 rounded-full", activity.dot)} aria-hidden="true" />
       {memberLabel(member.agent, member.role)}
       {busy && <span className="text-muted-foreground">{`- ${activity.label}`}</span>}
+      {busy && (
+        <button
+          aria-label={`Stop ${member.agent}`}
+          title={`Stop ${member.agent}'s run`}
+          onClick={() => void stopMembers(member.agent)}
+          className="rounded p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+        >
+          <Square size={10} fill="currentColor" strokeWidth={0} />
+        </button>
+      )}
     </li>
   );
 }
