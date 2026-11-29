@@ -114,8 +114,6 @@ impl AppDriver {
                 cmd.arg("--env")
                     .arg("DESKTOP_MOCK=true")
                     .arg("--env")
-                    .arg("INFER_COMPUTER_USE_ENABLED=true")
-                    .arg("--env")
                     .arg("INFER_CHAT_SUGGESTIONS_ENABLED=true")
                     .arg("--env")
                     .arg(format!(
@@ -140,9 +138,7 @@ impl AppDriver {
                 .stderr(Stdio::from(log));
             if mock {
                 cmd.env("DESKTOP_MOCK", "true")
-                    .env("INFER_COMPUTER_USE_ENABLED", "true")
                     .env("INFER_CHAT_SUGGESTIONS_ENABLED", "true")
-                    .env("INFER_COMPUTER_USE_RECORDING_ENABLED", "true")
                     .env("INFER_GATEWAY_MOCK_SCENARIOS", scenarios)
                     .env("HOME", &home);
             }
