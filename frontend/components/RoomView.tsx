@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { ArrowRight, Hash, MessageSquare, User } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { api, type RoomMember, type RoomPost } from "@/lib/tauri";
+import { api, type RoomActivity, type RoomMember, type RoomPost } from "@/lib/tauri";
 import { handleLinkClick, renderMarkdown } from "@/lib/markdown";
 import { memberChatId, memberLabel, openApprovals, ROOM_AUTHOR, routedTo, USER_AUTHOR } from "@/lib/rooms";
 import { useDesktop } from "@/store";
@@ -10,6 +10,30 @@ import { useRooms } from "@/stores/rooms";
 import { AgentAvatar } from "./AgentAvatar";
 
 const AVATAR_SIZE = 26;
+
+/** How a member's activity reads in the room's header, and the colour of its dot. */
+const ACTIVITY: Record<RoomActivity, { label: string; dot: string }> = {
+  running: { label: "working", dot: "animate-pulse bg-primary" },
+  waiting: { label: "waiting for you", dot: "animate-pulse bg-amber-500" },
+  idle: { label: "idle", dot: "bg-muted-foreground/40" },
+};
+
+/** A member in the room's header: its name and role, and what it is doing. */
+function MemberStatus({ member }: { member: RoomMember }) {
+  const activity = ACTIVITY[member.activity ?? "idle"];
+  const busy = member.activity === "running" || member.activity === "waiting";
+  return (
+    <li
+      aria-label={`${member.agent} is ${activity.label}`}
+      title={activity.label}
+      className={cn("inline-flex items-center gap-1.5", busy && "text-foreground")}
+    >
+      <span className={cn("h-2 w-2 shrink-0 rounded-full", activity.dot)} aria-hidden="true" />
+      {memberLabel(member.agent, member.role)}
+      {busy && <span className="text-muted-foreground">{`- ${activity.label}`}</span>}
+    </li>
+  );
+}
 
 /** The button that opens a member's own chat in the room, where its work, its
  * questions and its approvals live. */
@@ -111,9 +135,11 @@ export function RoomView() {
           <Hash size={15} />
           {room.name}
         </h2>
-        <p className="truncate text-[0.75rem] text-muted-foreground">
-          {room.members.map((m) => memberLabel(m.agent, m.role)).join(", ")}
-        </p>
+        <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-[0.75rem] text-muted-foreground">
+          {room.members.map((m) => (
+            <MemberStatus key={m.agent} member={m} />
+          ))}
+        </ul>
       </header>
       <WaitingMembers room={room.name} members={room.members} posts={posts} />
       <div className="flex-1 overflow-y-auto py-2">
