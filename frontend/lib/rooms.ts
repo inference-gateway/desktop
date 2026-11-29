@@ -14,6 +14,9 @@ export const DEFAULT_ROOM = "public";
 
 const ROOM_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_]*$/;
 
+/** The composer command that stops a room's members, `/stop [@]<member>` for one. */
+const STOP_COMMAND = "/stop";
+
 /** A followed room as the view shows it: the room with its members' activity,
  * and its posts in log order. */
 export type RoomState = { room: Room; posts: RoomPost[] };
@@ -30,6 +33,15 @@ export function roomOfChat(id: string): string | null {
   const rest = id.slice(MEMBER_CHAT_PREFIX.length);
   const dash = rest.indexOf("-");
   return dash > 0 ? rest.slice(0, dash) : null;
+}
+
+/** The member a `/stop` typed in a room names, null for every member at work,
+ * or null for a post that is not the command. */
+export function stopCommand(text: string): { member: string | null } | null {
+  const [command, ...rest] = text.trim().split(/\s+/);
+  if (command !== STOP_COMMAND) return null;
+  const member = rest.join(" ").replace(/^@/, "");
+  return { member: member || null };
 }
 
 /** The posts with `post` added, once: the poster gets its post both as the

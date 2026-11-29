@@ -83,6 +83,20 @@ function useRoomsStore() {
     [setStatus, setError],
   );
 
+  const stopMembers = useCallback(
+    async (member: string | null) => {
+      const name = followed.current;
+      if (!name) return;
+      try {
+        const { members } = await api.stopRoom(name, member);
+        setStatus(members.length ? `Stopped ${members.join(", ")} in #${name}` : `Nobody to stop in #${name}`);
+      } catch (e) {
+        setError(`Stop in ${name}: ${e}`);
+      }
+    },
+    [setStatus, setError],
+  );
+
   const openRoomEditor = useCallback(
     async (name: string | null) => {
       leave();
@@ -133,6 +147,7 @@ function useRoomsStore() {
       enterRoom,
       closeRoom,
       postToRoom,
+      stopMembers,
       roomEditor,
       openRoomEditor,
       closeRoomEditor,
@@ -146,6 +161,7 @@ function useRoomsStore() {
       enterRoom,
       closeRoom,
       postToRoom,
+      stopMembers,
       roomEditor,
       openRoomEditor,
       closeRoomEditor,

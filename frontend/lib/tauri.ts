@@ -219,6 +219,9 @@ export type RoomAgent = { name: string; built_in: boolean };
 /** The answer to a post: the routed post and the notices for its author, such
  * as a pinged agent outside the room. */
 export type RoomPosted = { post: RoomPost; notices: string[] | null };
+
+/** The answer to stopping a room: the members that were at work and stopped. */
+export type RoomStopped = { room: string; members: string[] };
 /** A listed chat. The CLI records how it started: the orchestrator that spawned
  * it as a subagent, the agent it runs as, the label its orchestrator gave it,
  * and the chat whose message to that agent started it. */
@@ -720,6 +723,7 @@ export const api = {
   getComposer: () => invoke<ComposerSettings>("get_composer"),
   listRooms: () => invoke<Room[]>("list_rooms"),
   postRoom: (room: string, text: string) => invoke<RoomPosted>("post_room", { room, text }),
+  stopRoom: (room: string, member: string | null) => invoke<RoomStopped>("stop_room", { room, member }),
   followRoom: (room: string, onEvent: Channel<RoomFrame>) => invoke<RoomSnapshot>("follow_room", { room, onEvent }),
   leaveRoom: (room: string) => invoke<void>("leave_room", { room }),
   readRoomsSettings: () => invoke<RoomsSettings>("read_rooms_settings"),
