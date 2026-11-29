@@ -5,6 +5,7 @@ import {
   FileText,
   Film,
   Folder,
+  Hash,
   Mic,
   MonitorUp,
   Music,
@@ -710,7 +711,13 @@ export function Composer() {
   return (
     <div id="input-area" className="border-t border-border bg-card px-4 pb-4 pt-[0.6rem]">
       <StatusBar />
-      {currentAgent && (
+      {openRoom && (
+        <div className="mx-auto -mb-3 flex w-[calc(100%-1.5rem)] max-w-[50rem] items-center gap-2 rounded-t-[1rem] bg-secondary px-4 pb-4 pt-2 text-[0.85rem] text-muted-foreground">
+          <Hash size={14} className="shrink-0" />
+          <span className="min-w-0 flex-1 truncate">{`Posting to #${openRoom.room.name} - @ a member, or the router picks who answers`}</span>
+        </div>
+      )}
+      {!openRoom && currentAgent && (
         <div className="mx-auto -mb-3 flex w-[calc(100%-1.5rem)] max-w-[50rem] items-center gap-2 rounded-t-[1rem] bg-secondary px-4 pb-4 pt-2 text-[0.85rem] text-muted-foreground">
           <AgentAvatar
             agent={agents.find((a) => a.name === currentAgent) ?? { name: currentAgent, emoji: "", avatar: null }}
@@ -745,7 +752,7 @@ export function Composer() {
           )}
         </div>
       )}
-      {!currentAgent && (
+      {!openRoom && !currentAgent && (
         <div className="mx-auto -mb-3 flex w-[calc(100%-1.5rem)] max-w-[50rem] items-center gap-2 rounded-t-[1rem] bg-secondary px-4 pb-4 pt-2 text-[0.85rem] text-muted-foreground">
           <Folder size={14} className="shrink-0" />
           <span className="min-w-0 flex-1 truncate">{currentProject ?? "No project"}</span>
@@ -1018,15 +1025,17 @@ export function Composer() {
             ref={composerRef}
             rows={1}
             placeholder={
-              broadcasting
-                ? `Message ${selCount} selected project${selCount === 1 ? "" : "s"}...`
-                : suggestion
-                  ? suggestion
-                  : running
-                    ? "Write a follow-up..."
-                    : currentAgent
-                      ? `Message ${currentAgent}...`
-                      : "Message the orchestrator..."
+              openRoom
+                ? `Message #${openRoom.room.name}...`
+                : broadcasting
+                  ? `Message ${selCount} selected project${selCount === 1 ? "" : "s"}...`
+                  : suggestion
+                    ? suggestion
+                    : running
+                      ? "Write a follow-up..."
+                      : currentAgent
+                        ? `Message ${currentAgent}...`
+                        : "Message the orchestrator..."
             }
             disabled={!ready}
             onPaste={onPaste}

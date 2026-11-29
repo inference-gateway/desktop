@@ -3,6 +3,7 @@ narration:
   - "Show the rooms in the sidebar."
   - "Open the default public room every agent is in."
   - "The room opens, empty so far."
+  - "The composer posts to the room, not to the last chat's agent."
   - "Ask the seeded reviewer by its mention."
   - "The post shows it was routed to the reviewer."
   - "The reviewer answers in the room."
@@ -16,6 +17,9 @@ steps:
   - wait_for:
       text: "No posts in #public yet."
       timeout: 30
+  - wait_for:
+      text: "Posting to #public - @ a member, or the router picks who answers"
+      timeout: 10
   - send: "@reviewer check the release notes"
   - wait_for:
       text: "to reviewer"
