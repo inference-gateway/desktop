@@ -33,14 +33,18 @@ pub(crate) struct ThreadOptions {
 pub(crate) type Sink = Arc<dyn Fn(AgentEvent) + Send + Sync>;
 pub(crate) type StatusSink = Arc<dyn Fn(ExtensionStatus) + Send + Sync>;
 
+/// Why a run ends when the daemon drops the connection under it.
+const CONNECTION_LOST: &str = "the infer daemon closed the connection";
+
 /// A connection following one thread. Each socket is owned by one thread
 /// running `pump`, which polls it with a short read timeout and drains an
-/// mpsc queue of outbound frames, so no lock spans socket I/O. The pump
-/// holds it weakly, so dropping the last `Arc<Thread>` drops the sender,
-/// ends the pump and closes the socket.
+/// mpsc queue of outbound frames, so no lock spans socket I/O. The pump holds
+/// it weakly: dropping the last `Arc<Thread>` ends the pump and closes the
+/// socket, and a pump the daemon ends first marks the thread closed.
 pub(crate) struct Thread {
     session_id: String,
     tx: mpsc::Sender<String>,
+    closed: AtomicBool,
     history: Vec<serde_json::Value>,
     agent: Mutex<String>,
     model: Mutex<String>,
@@ -101,7 +105,10 @@ impl Thread {
                 if let Some(thread) = follower.upgrade() {
                     thread.handle(text);
                 }
-            })
+            });
+            if let Some(thread) = follower.upgrade() {
+                thread.connection_lost();
+            }
         });
         Ok(thread)
     }
@@ -118,6 +125,7 @@ impl Thread {
         let thread = Arc::new(Thread {
             session_id: session_id.to_string(),
             tx,
+            closed: AtomicBool::new(false),
             history,
             agent: Mutex::default(),
             model: Mutex::new(options.model.clone()),
@@ -340,6 +348,18 @@ impl Thread {
     fn ends_a_run(&self, error: &serde_json::Value) -> bool {
         let was_open = self.run_open.swap(false, Ordering::SeqCst);
         was_open || error.get("runId").and_then(|r| r.as_str()).is_some()
+    }
+
+    /// Ends what the daemon's dropped connection left open: a run in flight
+    /// fails, and the thread reads as closed so the next prompt dials again.
+    fn connection_lost(&self) {
+        self.closed.store(true, Ordering::SeqCst);
+        if self.run_open.swap(false, Ordering::SeqCst) {
+            (self.sink)(AgentEvent::AgentError {
+                message: CONNECTION_LOST.to_string(),
+            });
+            self.done(1);
+        }
     }
 
     fn done(&self, exit_code: i32) {
@@ -592,8 +612,17 @@ pub(crate) struct Threads {
 }
 
 impl Threads {
+    /// The thread following `session_id`, unless its connection is gone: that
+    /// one is dropped, so the caller dials again.
     pub(crate) fn get(&self, session_id: &str) -> Option<Arc<Thread>> {
-        lock(&self.open).get(session_id).cloned()
+        let mut threads = lock(&self.open);
+        if threads
+            .get(session_id)
+            .is_some_and(|t| t.closed.load(Ordering::SeqCst))
+        {
+            threads.remove(session_id);
+        }
+        threads.get(session_id).cloned()
     }
 
     pub(crate) fn insert(&self, session_id: &str, thread: Arc<Thread>) {
@@ -656,6 +685,7 @@ mod tests {
     /// A daemon stand-in: accepts one client, answers the hello with `ack`,
     /// records every frame it receives, and plays `script` after the open.
     const AWAIT_A_CLIENT_FRAME: &str = "<await a client frame>";
+    const HANG_UP: &str = "<hang up>";
 
     /// A daemon that acknowledges the hello, reads the open frame and plays
     /// `script`, pausing at each `AWAIT_A_CLIENT_FRAME` until the client sends.
@@ -679,6 +709,11 @@ mod tests {
                     let sent = ws.read().unwrap();
                     seen.lock().unwrap().push(sent.to_string());
                     continue;
+                }
+                if frame == HANG_UP {
+                    let _ = ws.close(None);
+                    seen.lock().unwrap().push("<closed>".to_string());
+                    return;
                 }
                 ws.send(Message::text(frame)).unwrap();
             }
@@ -1101,6 +1136,49 @@ mod tests {
         assert_eq!(run["type"], "run_agent_input");
         assert_eq!(run["input"]["threadId"], "s1");
         assert_eq!(run["input"]["messages"][0]["content"], "hello");
+    }
+
+    #[test]
+    fn a_daemon_that_hangs_up_mid_run_fails_the_run_and_the_thread_is_dialed_again() {
+        let (port, _received) = fake_daemon(
+            r#"{"type":"browser_hello_ack"}"#,
+            vec![
+                r#"{"type":"MESSAGES_SNAPSHOT","messages":[]}"#,
+                AWAIT_A_CLIENT_FRAME,
+                r#"{"type":"RUN_STARTED","threadId":"s1","runId":"r1"}"#,
+                HANG_UP,
+            ],
+        );
+        let (sink, events, status, _) = sinks();
+        let binding = Binding {
+            port,
+            token: "tok".into(),
+        };
+        let thread = Thread::open(
+            &binding,
+            "s1",
+            "/proj",
+            &ThreadOptions::default(),
+            sink,
+            status,
+        )
+        .unwrap();
+        let threads = Threads::default();
+        threads.insert("s1", Arc::clone(&thread));
+        thread.run(Some("hello".into())).unwrap();
+        wait_for(&events, 3);
+        let seen = events.lock().unwrap();
+        assert!(matches!(&seen[0], AgentEvent::RunStarted));
+        assert!(
+            matches!(&seen[1], AgentEvent::AgentError { message } if message == CONNECTION_LOST)
+        );
+        assert!(matches!(&seen[2], AgentEvent::Done { exit_code: 1, .. }));
+        drop(seen);
+        assert!(
+            threads.get("s1").is_none(),
+            "a thread whose connection is gone is dropped, so the next prompt dials again"
+        );
+        assert!(thread.run(None).is_err());
     }
 
     #[test]
