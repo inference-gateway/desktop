@@ -42,7 +42,7 @@ Use these words, and only these, in your plan, your file names and your reports.
 
 - The recording, read-only, in `/mnt/footage/footage`. Never write there. Analyse it in place.
 - The user's voice samples in `~/.infer/voice/samples` - the WAVs they recorded in the app, each named after its voice, such as `Confident.wav`. They came along with this chat. The voiceover speaks in one of them. The folder may be missing or empty.
-- `ffmpeg`, `ffprobe`, `python3` and the Ubuntu fonts are installed.
+- `ffmpeg`, `ffprobe`, `python3` and the Geist fonts are installed.
 - A new computer has no editor, and you have no root access. Get it once, with the commands below - `HERE` survives a restart, so a computer keeps what it got. The download is checked against its checksum. A step that fails leaves nothing half done, so running the commands again retries it.
 
   ```bash

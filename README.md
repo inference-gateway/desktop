@@ -19,7 +19,7 @@ Like Codex or Co-Work, but provider-agnostic: OpenAI, Anthropic, Google, local O
 ## What you can do
 
 - **Chat and code in your projects** - the agent runs in the project directory you pick, with file tools sandboxed to it.
-- **Give agents their own computer** - run an agent on a Kubernetes workspace, watch its screen inside its chat or under **Computers**, and take over the mouse and keyboard when it gets stuck. Each workspace has its own **Computer use**, **Browser use**, **Recording** and **Text to speech** switches in Settings > Workspaces, on by default - the ones in Settings > General, and the speech one in Settings > Voice samples, cover this computer only. A workspace can also mount **volumes** - existing claims of its namespace, read-only where the agent should copy before it edits - so a heavy app or raw footage is not downloaded to every machine. On the local cluster, Settings > Compute shares **folders of this computer** with its workspaces - mounted straight from here with no copy, read-only for every workspace or for one.
+- **Give agents their own computer** - run an agent on a Kubernetes workspace, watch its screen inside its chat or under **Computers**, and take over the mouse and keyboard when it gets stuck. Each workspace has its own **Computer use**, **Recording** and **Text to speech** switches in Settings > Workspaces, on by default, and its computers browse in their own Chromium - the ones in Settings > General, and the speech one in Settings > Voice samples, cover this computer only. A workspace can also mount **volumes** - existing claims of its namespace, read-only where the agent should copy before it edits - so a heavy app or raw footage is not downloaded to every machine. On the local cluster, Settings > Compute shares **folders of this computer** with its workspaces - mounted straight from here with no copy, read-only for every workspace or for one.
 - **Drive your browser** - the [opentask](https://github.com/inference-gateway/opentask) extension lets the agent navigate, click, type and read tabs in your everyday browser.
 - **Write your own agents** - Markdown files with a name, instructions, model and face. Agents can hand work to each other.
 - **Schedule agents** - a prompt runs on a cron schedule on this computer or on GitHub Actions, and GitHub issues become tasks an agent picks up.
@@ -54,7 +54,7 @@ Releases are not signed by Apple or Microsoft, so the first launch needs one ext
 - [Voice samples](docs/voice.md) - record your voice and pick the speech model that clones it.
 - [Models](docs/models.md) - the Hugging Face download library on this computer.
 - [Export / Import](docs/export-import.md) - what moves to a new machine, and what stays.
-- [examples/computer-use](examples/computer-use) - three agents on Ubuntu desktops in a local Kubernetes cluster.
+- [examples/computer-use](examples/computer-use) - three agents on Debian desktops in a local Kubernetes cluster.
 - [examples/filmcraft](examples/filmcraft) - an editor agent with FilmCraft on every computer, from a folder shared with the local cluster.
 - [examples/drone-footage](examples/drone-footage) - an agent edits raw drone footage end to end: stabilisation, a color grade, ElevenLabs sound and one export per platform shape.
 - [examples/feature-video](examples/feature-video) - a `feature-editor` agent turns a screen recording into a tutorial: it cuts, speeds up and zooms, adds captions and cards and speaks the narration in your voice, with a draft to approve before the final export.
