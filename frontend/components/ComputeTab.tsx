@@ -256,8 +256,13 @@ export function ComputeTab() {
     setProvisioning(true);
     try {
       const { workspace, unrestored } = await api.provisionLocalCluster(setNotice, recreate);
-      changed();
-      setNotice(`Provisioned a local k3s cluster in ${runtimeLabel} with the ${workspace} workspace on it.`);
+      reload();
+      reloadLocal();
+      setNotice("Restarting the CLI so the daemon reads the workspace...");
+      await restart();
+      setNotice(
+        `Provisioned a local k3s cluster in ${runtimeLabel} with the ${workspace} workspace on it, and the CLI restarted so the daemon runs it.`,
+      );
       if (unrestored.length > 0)
         setProblem(
           `The cluster runs, but these secrets did not reach it - save them again under Secrets: ${unrestored.join(". ")}`,
