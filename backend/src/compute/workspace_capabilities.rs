@@ -1,17 +1,12 @@
-/// What a workspace's computer installs when it boots to browse: Firefox with
-/// the opentask extension, wired to the pod's browser bridge.
-const BROWSER_USER_DATA: &str = include_str!("../computer_user_data.sh");
-
 /// Something a workspace's agents may do on its computers. A workspace has it
-/// when its environment holds every entry of `env` and its user data holds
-/// `user_data`, so `daemon.yaml` stays the one place that records it.
+/// when its environment holds every entry of `env`, so `daemon.yaml` stays the
+/// one place that records it.
 #[derive(Debug, PartialEq, serde::Serialize)]
 pub(crate) struct Capability {
     id: &'static str,
     label: &'static str,
     hint: &'static str,
     pub(crate) env: &'static [(&'static str, &'static str)],
-    pub(crate) user_data: &'static str,
     /// Whether the capability needs the user's voice samples on the computer,
     /// which a teleport then carries there.
     pub(crate) forward_voice_samples: bool,
@@ -19,7 +14,7 @@ pub(crate) struct Capability {
 
 /// A workspace's computer is a pod of its own, not the user's machine, so what
 /// it is given runs without asking.
-pub(crate) const CAPABILITIES: [Capability; 4] = [
+pub(crate) const CAPABILITIES: [Capability; 3] = [
     Capability {
         id: "computer-use",
         label: "Computer use",
@@ -28,15 +23,6 @@ pub(crate) const CAPABILITIES: [Capability; 4] = [
             ("INFER_COMPUTER_USE_ENABLED", "true"),
             ("INFER_COMPUTER_USE_APPROVAL", "never"),
         ],
-        user_data: "",
-        forward_voice_samples: false,
-    },
-    Capability {
-        id: "browser-use",
-        label: "Browser use",
-        hint: "The computer installs Firefox with the opentask extension when it boots. Needs an Ubuntu or Debian image.",
-        env: &[],
-        user_data: BROWSER_USER_DATA,
         forward_voice_samples: false,
     },
     Capability {
@@ -51,7 +37,6 @@ pub(crate) const CAPABILITIES: [Capability; 4] = [
                 "/home/infer/.infer/artifacts",
             ),
         ],
-        user_data: "",
         forward_voice_samples: false,
     },
     Capability {
@@ -62,7 +47,6 @@ pub(crate) const CAPABILITIES: [Capability; 4] = [
             ("INFER_TEXT_TO_SPEECH_ENABLED", "true"),
             ("INFER_TEXT_TO_SPEECH_REQUIRE_APPROVAL", "false"),
         ],
-        user_data: "",
         forward_voice_samples: true,
     },
 ];

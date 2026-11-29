@@ -23,7 +23,6 @@ const RECORDING = {
     ["INFER_COMPUTER_USE_RECORDING_ENABLED", "true"],
     ["INFER_COMPUTER_USE_RECORDING_REQUIRE_APPROVAL", "false"],
   ] as [string, string][],
-  user_data: "",
   forward_voice_samples: false,
 };
 const SPEECH = {
@@ -31,16 +30,7 @@ const SPEECH = {
   label: "Text to speech",
   hint: "",
   env: [["INFER_TEXT_TO_SPEECH_ENABLED", "true"]] as [string, string][],
-  user_data: "",
   forward_voice_samples: true,
-};
-const BROWSER = {
-  id: "browser-use",
-  label: "Browser use",
-  hint: "",
-  env: [],
-  user_data: "#!/bin/sh\ninstall_firefox\n",
-  forward_voice_samples: false,
 };
 
 test("names split on commas, spaces and new lines", () => {
@@ -63,7 +53,7 @@ test("a draft turns back into the config it came from", () => {
     gateway_env: ["OPENAI_API_KEY"],
     forward_env: ["GH_TOKEN", "NPM_TOKEN"],
     env: { INFER_AGENT_MODEL: "openai/gpt-4o" },
-    user_data: "#!/bin/sh\napt-get install -y firefox-esr\n",
+    user_data: "#!/bin/sh\napt-get install -y gimp\n",
     volumes: [{ name: "footage", claim: "raw-footage", mount_path: "/mnt/footage", read_only: true }],
   };
   expect(configOf(draftOf(config))).toEqual(config);
@@ -96,14 +86,12 @@ test("a capability switched on and off again leaves what the person typed", () =
     env: "INFER_AGENT_MODEL=openai/gpt-4o",
     user_data: "#!/bin/sh\napt-get install -y gimp\n",
   };
-  const on = withCapability(withCapability(typed, RECORDING, true), BROWSER, true);
+  const on = withCapability(typed, RECORDING, true);
   expect(hasCapability(on, RECORDING)).toBe(true);
-  expect(hasCapability(on, BROWSER)).toBe(true);
   expect(parseEnv(on.env).INFER_AGENT_MODEL).toBe("openai/gpt-4o");
-  expect(on.user_data).toBe("#!/bin/sh\napt-get install -y gimp\n#!/bin/sh\ninstall_firefox\n");
-  expect(withCapability(on, BROWSER, true)).toEqual(on);
-  const off = withCapability(withCapability(on, BROWSER, false), RECORDING, false);
-  expect(off).toEqual(typed);
+  expect(on.user_data).toBe(typed.user_data);
+  expect(withCapability(on, RECORDING, true)).toEqual(on);
+  expect(withCapability(on, RECORDING, false)).toEqual(typed);
 });
 
 test("a capability that needs the voice samples forwards them, and no other capability touches that", () => {
@@ -120,12 +108,11 @@ test("a capability that needs the voice samples forwards them, and no other capa
   expect(silent).toEqual(draftOf(EMPTY_WORKSPACE));
 });
 
-test("a workspace lacks a capability once one of its variables is changed by hand, or it has no boot script", () => {
+test("a workspace lacks a capability once one of its variables is changed by hand", () => {
   const on = withCapability(draftOf(EMPTY_WORKSPACE), RECORDING, true);
   const edited = { ...on, env: on.env.replace("RECORDING_ENABLED=true", "RECORDING_ENABLED=false") };
   expect(hasCapability(edited, RECORDING)).toBe(false);
   expect(hasCapability(draftOf(EMPTY_WORKSPACE), RECORDING)).toBe(false);
-  expect(hasCapability(draftOf(EMPTY_WORKSPACE), BROWSER)).toBe(false);
 });
 
 test("volumes need a name of their own, a claim and an absolute mount path", () => {

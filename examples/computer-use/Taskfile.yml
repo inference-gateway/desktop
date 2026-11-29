@@ -8,7 +8,6 @@ vars:
   OPERATOR_VERSION: v0.37.0
   INFER_DIR: '{{.HOME}}/.infer'
   MODEL: mock/openai/gpt-4o
-  USER_DATA: ../../backend/src/computer_user_data.sh
 
 tasks:
   up:
@@ -29,13 +28,13 @@ tasks:
       - kubectl --context k3d-{{.CLUSTER}} apply -f k8s/namespace.yaml
 
   workspace:register:
-    desc: Add the computer-use workspace to ~/.infer/daemon.yaml, keeping every other entry (the previous file is saved as daemon.yaml.bak). Its user_data is the app's own computer setup plus the mock scenarios
+    desc: Add the computer-use workspace to ~/.infer/daemon.yaml, keeping every other entry (the previous file is saved as daemon.yaml.bak). Its user_data writes the mock model's scenarios
     cmds:
       - mkdir -p {{.INFER_DIR}}
       - touch {{.INFER_DIR}}/daemon.yaml
       - cp {{.INFER_DIR}}/daemon.yaml {{.INFER_DIR}}/daemon.yaml.bak
       - |
-        yq -i '(load_str("{{.USER_DATA}}") + load_str("mock-scenarios.sh")) as $user_data | .workspaces = ((.workspaces // []) | map(select(.name != "{{.WORKSPACE}}"))) + [load("workspace.yaml") | . * {"user_data": $user_data} | .env.INFER_AGENT_MODEL = "{{.MODEL}}"{{$provider := splitList "/" .MODEL | first}}{{if ne $provider "mock"}} | del(.env.INFER_GATEWAY_MOCK) | del(.env.INFER_GATEWAY_MOCK_SCENARIOS) | . * {"gateway_env": ["{{upper $provider}}_API_KEY"]}{{end}}]' {{.INFER_DIR}}/daemon.yaml
+        yq -i 'load_str("mock-scenarios.sh") as $user_data | .workspaces = ((.workspaces // []) | map(select(.name != "{{.WORKSPACE}}"))) + [load("workspace.yaml") | . * {"user_data": $user_data} | .env.INFER_AGENT_MODEL = "{{.MODEL}}"{{$provider := splitList "/" .MODEL | first}}{{if ne $provider "mock"}} | del(.env.INFER_GATEWAY_MOCK) | del(.env.INFER_GATEWAY_MOCK_SCENARIOS) | . * {"gateway_env": ["{{upper $provider}}_API_KEY"]}{{end}}]' {{.INFER_DIR}}/daemon.yaml
 
   agents:install:
     desc: Copy anna, sara and jeff, the researcher, writer and tester, into ~/.infer/agents, refusing to overwrite an agent of your own

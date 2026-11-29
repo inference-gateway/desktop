@@ -1,6 +1,6 @@
 # FilmCraft
 
-One `editor` agent, a video editor of its own in every chat. Each chat with the agent gets its own Ubuntu desktop, and every one of them finds [FilmCraft](https://github.com/storytold/filmcraft) - an open-source video editor written in Rust - in a folder of this computer, so the package is downloaded once and never again.
+One `editor` agent, a video editor of its own in every chat. Each chat with the agent gets its own Debian desktop, and every one of them finds [FilmCraft](https://github.com/storytold/filmcraft) - an open-source video editor written in Rust - in a folder of this computer, so the package is downloaded once and never again.
 
 The folder is shared with the app's local cluster under **Settings > Compute** and mounted read-only on the `ubuntu-desktop` workspace as a volume. A new computer does not have FilmCraft yet and the agent has no root access on it, so its instructions tell it to unpack the package from the mount into its home before it opens the editor. That takes about a second and needs no network.
 

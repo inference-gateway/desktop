@@ -329,13 +329,12 @@ export type PromptRef = { text: string; occurrence: number };
  * content an agent copies before it changes it. */
 export type WorkspaceVolume = { name: string; claim: string; mount_path: string; read_only: boolean };
 /** Something a workspace's agents may do on its computers. A workspace has it when its environment holds every
- * entry of `env` and its user data holds `user_data`. */
+ * entry of `env`. */
 export type Capability = {
   id: string;
   label: string;
   hint: string;
   env: [string, string][];
-  user_data: string;
   /** Whether the capability needs the user's voice samples on the computer. */
   forward_voice_samples: boolean;
 };
@@ -770,7 +769,7 @@ export const api = {
   saveLocalClusterRuntime: (runtime: ClusterRuntime) => invoke<void>("save_local_cluster_runtime", { runtime }),
   /** What the computer of each chat on a Kubernetes workspace was given, by chat, read from the running pod. */
   computerResources: () => invoke<Record<string, ComputerResources>>("computer_resources"),
-  /** Provisions a k3s cluster on the chosen runtime, registers it with an Ubuntu desktop workspace and answers the workspace's
+  /** Provisions a k3s cluster on the chosen runtime, registers it with a Debian desktop workspace and answers the workspace's
    * name. One that runs with other folders or on another runtime than saved is replaced only when `recreate` is
    * set. */
   provisionLocalCluster: (onStage: (stage: string) => void, recreate = false) => {
