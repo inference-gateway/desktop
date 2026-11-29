@@ -1,5 +1,6 @@
 ---
-name: researcher
+name: anna
+role: researcher
 description: "Researches a topic in the browser of its own computer. Try: research example.com"
 emoji: 🔎
 model: mock/openai/gpt-4o

@@ -9,6 +9,7 @@ import {
   agentThreadModel,
   listedAgentOf,
   normaliseAgentName,
+  ownAgents,
 } from "./agents";
 import type { MarkdownAgent } from "./tauri";
 import { FLUENT_EMOJIS, fluentAnimatedUrl, fluentStaticUrl } from "./fluent-emoji";
@@ -130,4 +131,15 @@ test("listedAgentOf files a top-level chat under the agent the CLI lists it as",
       { id: "plain" },
     ]),
   ).toEqual({ peer: "tester" });
+});
+
+test("ownAgents hides the CLI's built-in subagents and keeps the rest", () => {
+  const listed = [agent({ name: "anna" }), agent({ name: "explore" }), agent({ name: "researcher" })];
+  const seats = [
+    { name: "anna", built_in: false },
+    { name: "explore", built_in: true },
+    { name: "plan", built_in: true },
+  ];
+  expect(ownAgents(listed, seats).map((a) => a.name)).toEqual(["anna", "researcher"]);
+  expect(ownAgents(listed, []).map((a) => a.name)).toEqual(["anna", "explore", "researcher"]);
 });

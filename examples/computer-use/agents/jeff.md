@@ -1,5 +1,6 @@
 ---
-name: tester
+name: jeff
+role: tester
 description: "Tests web pages on its own computer. Try: test example.org"
 emoji: 🧪
 model: mock/openai/gpt-4o

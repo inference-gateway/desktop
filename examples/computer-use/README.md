@@ -16,9 +16,9 @@ Then in the app:
 
 1. Press **Restart CLI** so the daemon reads the new workspace.
 2. Open the **Agents** filter and send each agent its task, one after the other:
-   - `researcher` - `research example.com`
-   - `writer` - `write about ubuntu`
-   - `tester` - `test example.org`
+   - `anna (researcher)` - `research example.com`
+   - `sara (writer)` - `write about ubuntu`
+   - `jeff (tester)` - `test example.org`
 3. Open **Computers** in the top bar to watch all three. Click a tile to open its chat.
 
 ```bash
@@ -26,7 +26,7 @@ task pods   # one Orchestrator and pod per chat
 task down   # delete the cluster, the workspace entry and the agents
 ```
 
-`task up` keeps every other entry of `~/.infer/daemon.yaml` and saves the previous file as `daemon.yaml.bak`. It stops before touching anything if `~/.infer/agents` already holds a different `researcher`, `writer` or `tester`, and `task down` only removes the copies it installed.
+`task up` keeps every other entry of `~/.infer/daemon.yaml` and saves the previous file as `daemon.yaml.bak`. It stops before touching anything if `~/.infer/agents` already holds a different `anna`, `sara` or `jeff`, and `task down` only removes the copies it installed.
 
 The example's workspace is named `computer-use`. `ubuntu-desktop` is the app's own: **Provision local cluster** under **Settings > Compute** registers that workspace name on its local cluster, and the filmcraft, drone-footage and feature-video examples build on it. The two can be registered at once, and `task up` and `task down` leave the app's local-cluster workspace alone.
 
