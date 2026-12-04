@@ -1,5 +1,5 @@
 use crate::cli::binaries::{self, owned_bin};
-use crate::download::ProgressEvent;
+use crate::download::{ProgressEvent, sha256_digest};
 use crate::env::{infer_dir, mock_mode};
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -15,6 +15,8 @@ use tauri::ipc::Channel;
 pub(crate) const WHISPER_MODEL_FILE: &str = "ggml-tiny.bin";
 pub(crate) const WHISPER_MODEL_URL: &str =
     "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin";
+pub(crate) const WHISPER_MODEL_SHA256: &str =
+    "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21";
 
 pub(crate) fn whisper_model_path() -> PathBuf {
     infer_dir()
@@ -96,9 +98,24 @@ pub(crate) fn stream_to_file(
     Ok(())
 }
 
+/// Verify the downloaded `.partial` model against the pinned `WHISPER_MODEL_SHA256`
+/// and remove it on mismatch, so a corrupted or swapped file never reaches whisper.cpp.
+fn verify_model_digest(tmp: &std::path::Path) -> Result<(), String> {
+    let digest = sha256_digest(tmp)?;
+    if digest == WHISPER_MODEL_SHA256 {
+        return Ok(());
+    }
+    let _ = std::fs::remove_file(tmp);
+    Err(format!(
+        "Whisper model checksum mismatch: expected {}, got {} - refusing to install it",
+        WHISPER_MODEL_SHA256, digest
+    ))
+}
+
 /// Ensure the GGML model exists, downloading it once (atomic temp -> rename).
-/// Not checksum-verified: HuggingFace's resolve/ layout has no per-file digest,
-/// matching the CLI.
+/// The download is checked against the SHA-256 pinned in `WHISPER_MODEL_SHA256`;
+/// when the model URL changes, refresh it with the `oid sha256:` of the HuggingFace
+/// LFS pointer at https://huggingface.co/ggerganov/whisper.cpp/raw/main/ggml-tiny.bin.
 pub(crate) fn ensure_whisper_model(on_progress: impl FnMut(u64, u64)) -> Result<PathBuf, String> {
     let dest = whisper_model_path();
     if dest.exists() {
@@ -121,6 +138,7 @@ pub(crate) fn ensure_whisper_model(on_progress: impl FnMut(u64, u64)) -> Result<
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
     }
+    verify_model_digest(&tmp)?;
     std::fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
     Ok(dest)
 }
@@ -317,5 +335,20 @@ mod tests {
             "Create a file named test.txt"
         );
         assert_eq!(clean_transcript("hi (typing) there [noise]"), "hi there");
+    }
+
+    #[test]
+    fn corrupted_model_download_is_rejected_and_removed() {
+        let tmp = std::env::temp_dir().join(format!(
+            "infer-stt-test-{}-{}.partial",
+            std::process::id(),
+            next_tmp_id()
+        ));
+        std::fs::write(&tmp, b"a corrupted whisper model").unwrap();
+
+        let result = verify_model_digest(&tmp);
+
+        assert!(result.is_err(), "a wrong digest must be rejected");
+        assert!(!tmp.exists(), "the rejected model file must be deleted");
     }
 }
