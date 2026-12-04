@@ -1,5 +1,6 @@
 use crate::cli::binaries::{self, owned_bin};
 use crate::download::ProgressEvent;
+use crate::error::blocking_string;
 use crate::projects::attachments::require_dropped;
 use crate::projects::{ProjectFile, list_local_files, project_dir};
 use crate::stt::{ensure_whisper_model, find_on_path};
@@ -781,9 +782,7 @@ pub(crate) async fn export_begin(
     timeline: String,
 ) -> Result<ExportPlan, String> {
     let export = state.inner().clone();
-    tokio::task::spawn_blocking(move || export.begin(&project, &name, &timeline))
-        .await
-        .map_err(|e| e.to_string())?
+    blocking_string(move || export.begin(&project, &name, &timeline)).await
 }
 
 /// One frame of raw RGBA, in render order.
@@ -797,18 +796,14 @@ pub(crate) async fn export_frame(
     };
     let frame = frame.clone();
     let export = state.inner().clone();
-    tokio::task::spawn_blocking(move || export.write_frame(&frame))
-        .await
-        .map_err(|e| e.to_string())?
+    blocking_string(move || export.write_frame(&frame)).await
 }
 
 /// Close the pipe, wait for the encode and return the output file name.
 #[tauri::command]
 pub(crate) async fn export_end(state: tauri::State<'_, Export>) -> Result<String, String> {
     let export = state.inner().clone();
-    tokio::task::spawn_blocking(move || export.finish())
-        .await
-        .map_err(|e| e.to_string())?
+    blocking_string(move || export.finish()).await
 }
 
 /// Abandon a running export, leaving no ffmpeg behind.

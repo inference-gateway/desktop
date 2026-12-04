@@ -1,6 +1,7 @@
 use crate::cli::binaries::{self, owned_bin};
 use crate::download::ProgressEvent;
 use crate::env::{infer_dir, mock_mode};
+use crate::error::blocking_string;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use tauri::ipc::Channel;
@@ -274,23 +275,17 @@ impl Stt for Whisper {
 
 #[tauri::command]
 pub(crate) async fn stt_status() -> Result<SttStatus, String> {
-    tokio::task::spawn_blocking(|| stt().status())
-        .await
-        .map_err(|e| e.to_string())
+    blocking_string(|| Ok(stt().status())).await
 }
 
 #[tauri::command]
 pub(crate) async fn prepare_stt(on_event: Channel<ProgressEvent>) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || stt().prepare(&on_event))
-        .await
-        .map_err(|e| e.to_string())?
+    blocking_string(move || stt().prepare(&on_event)).await
 }
 
 #[tauri::command]
 pub(crate) async fn transcribe_audio(wav: Vec<u8>) -> Result<String, String> {
-    tokio::task::spawn_blocking(move || stt().transcribe(&wav))
-        .await
-        .map_err(|e| e.to_string())?
+    blocking_string(move || stt().transcribe(&wav)).await
 }
 
 #[cfg(test)]
