@@ -275,7 +275,7 @@ impl Stt for Whisper {
 
 #[tauri::command]
 pub(crate) async fn stt_status() -> Result<SttStatus, String> {
-    blocking_string(|| stt().status()).await
+    blocking_string(|| Ok(stt().status())).await
 }
 
 #[tauri::command]
