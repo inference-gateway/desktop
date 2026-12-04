@@ -1,6 +1,7 @@
 use crate::AppState;
 use std::collections::VecDeque;
 use std::io::{Read, Write};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// Stored trace span extracted from an OTLP export.
@@ -42,6 +43,11 @@ pub(crate) const COLLECTOR_PORT: u16 = 4318;
 pub(crate) const MAX_SPANS: usize = 5000;
 pub(crate) const MAX_METRICS: usize = 5000;
 pub(crate) const MAX_BODY: usize = 32 * 1024 * 1024;
+
+/// Cap on the collector's in-flight connections. A stalled client can never
+/// exceed this, and requests beyond it are closed unread - the exporters
+/// retry on a fresh connection.
+pub(crate) const MAX_CONNECTIONS: usize = 8;
 
 /// Wait for one OTLP request's bytes before giving up on the collector socket.
 pub(crate) const OTLP_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -542,7 +548,9 @@ pub(crate) fn extract_metrics_proto(body: &[u8]) -> Vec<StoredMetric> {
 /// response carries `Connection: close`. Go's http client replays the export
 /// on a fresh connection, so one-request-per-connection is safe. Traces and
 /// metrics share the outer protobuf shape, so the URL path picks the
-/// parser. Any other path is acked but never parsed.
+/// parser. Any other path is acked but never parsed. A request carrying an
+/// `Origin` header is dropped before its body is read: only another web page
+/// can set it, and the SDK exporters never do.
 pub(crate) fn handle_otlp_request(
     stream: &mut std::net::TcpStream,
     spans_store: &Mutex<VecDeque<StoredSpan>>,
@@ -576,6 +584,9 @@ pub(crate) fn handle_otlp_request(
             .find(|l| l.to_lowercase().starts_with(name))
             .and_then(|l| l.split_once(':').map(|(_, v)| v.trim().to_lowercase()))
     };
+    if header_line("origin:").is_some() {
+        return;
+    }
     let content_len = header_line("content-length:")
         .and_then(|v| v.parse::<usize>().ok())
         .unwrap_or(0);
@@ -620,12 +631,26 @@ pub(crate) fn start_collector(
                 return;
             }
         };
+        let in_flight = Arc::new(AtomicUsize::new(0));
         for stream in listener.incoming() {
             match stream {
-                Ok(mut stream) => handle_otlp_request(&mut stream, &spans_store, &metrics_store),
+                Ok(stream) => {
+                    if in_flight.load(Ordering::Relaxed) >= MAX_CONNECTIONS {
+                        continue;
+                    }
+                    in_flight.fetch_add(1, Ordering::Relaxed);
+                    let in_flight = Arc::clone(&in_flight);
+                    let spans_store = Arc::clone(&spans_store);
+                    let metrics_store = Arc::clone(&metrics_store);
+                    std::thread::spawn(move || {
+                        let mut stream = stream;
+                        handle_otlp_request(&mut stream, &spans_store, &metrics_store);
+                        in_flight.fetch_sub(1, Ordering::Relaxed);
+                    });
+                }
                 Err(e) => {
                     eprintln!("desktop: OTLP collector accept error: {}", e);
-                    break;
+                    continue;
                 }
             }
         }
@@ -714,6 +739,55 @@ mod tests {
     fn extract_spans_proto_tolerates_garbage() {
         assert!(extract_spans_proto(&[0xff, 0xff, 0xff]).is_empty());
         assert!(extract_spans_proto(&[]).is_empty());
+    }
+
+    /// Drive one request through `handle_otlp_request` over a real loopback
+    /// connection pair.
+    fn exchange(
+        listener: &std::net::TcpListener,
+        request: &[u8],
+        spans_store: &Mutex<VecDeque<StoredSpan>>,
+        metrics_store: &Mutex<VecDeque<StoredMetric>>,
+    ) {
+        let addr = listener.local_addr().expect("local addr");
+        let mut client = std::net::TcpStream::connect(addr).expect("connect");
+        let (mut server, _) = listener.accept().expect("accept");
+        client.write_all(request).expect("write request");
+        handle_otlp_request(&mut server, spans_store, metrics_store);
+    }
+
+    fn trace_post(origin: Option<&str>) -> Vec<u8> {
+        let body = br#"{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"chat"}]}]}]}"#;
+        let mut request = format!(
+            "POST /v1/traces HTTP/1.1\r\n{}Content-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+            origin
+                .map(|o| format!("Origin: {}\r\n", o))
+                .unwrap_or_default(),
+            body.len()
+        )
+        .into_bytes();
+        request.extend_from_slice(body);
+        request
+    }
+
+    #[test]
+    fn otlp_request_with_origin_header_is_dropped() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let spans_store = Mutex::new(VecDeque::new());
+        let metrics_store = Mutex::new(VecDeque::new());
+
+        exchange(
+            &listener,
+            &trace_post(Some("http://attacker.example")),
+            &spans_store,
+            &metrics_store,
+        );
+        assert!(spans_store.lock().expect("lock").is_empty());
+
+        exchange(&listener, &trace_post(None), &spans_store, &metrics_store);
+        let spans = spans_store.lock().expect("lock");
+        assert_eq!(spans.len(), 1);
+        assert_eq!(spans[0].name, "chat");
     }
 
     #[test]
