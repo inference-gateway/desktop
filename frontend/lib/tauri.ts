@@ -774,8 +774,8 @@ export const api = {
   /** What the computer of each chat on a Kubernetes workspace was given, by chat, read from the running pod. */
   computerResources: () => invoke<Record<string, ComputerResources>>("computer_resources"),
   /** Provisions a k3s cluster on the chosen runtime, registers it with a Debian desktop workspace and answers the workspace's
-   * name. One that runs with other folders or on another runtime than saved is replaced only when `recreate` is
-   * set. */
+   * name. One that runs with other folders, without its resolver or on another runtime than saved is replaced
+   * only when `recreate` is set. */
   provisionLocalCluster: (onStage: (stage: string) => void, recreate = false) => {
     const stages = new Channel<string>();
     stages.onmessage = onStage;
