@@ -17,6 +17,8 @@ Then, under **Settings > Compute**:
 
 The choice is saved in `~/.infer/cluster_folders.yaml`, beside the cluster's folders. A cluster that already runs on the other runtime moves only when it is recreated, which deletes its machines and everything on them. The tab asks before it does that, the same way as for changed folders. A Mac that stays on Docker keeps its cluster as it is.
 
+Podman's DNS forwarder fails every IPv6 (AAAA) lookup, and k3s's own resolver then fails the whole lookup, so the node resolves names with Go's resolver instead. A Podman cluster created without it cannot download its images or manifests and shows `lookup github.com: Try again`. The tab asks to recreate it, the same way as for changed folders.
+
 ## What a computer gets
 
 Provisioning installs a device plugin on the node that offers the GPU's render device, `/dev/dri/renderD128`, as the resource `devic.es/dri`. A default in the cluster's namespace gives it to every computer of every workspace there, so nothing has to be switched on. The **Computers** view marks each computer that has it with **GPU**.
