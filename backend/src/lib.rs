@@ -363,6 +363,7 @@ pub fn run() {
             compute::workspace_settings::save_local_cluster_runtime,
             compute::podman_machine::podman_machine,
             compute::podman_machine::size_podman_machine,
+            compute::podman_machine::delete_podman_machine,
             compute::computer_resources::computer_resources,
             cluster_provisioning::provision_local_cluster,
             compute::cluster_folders::cluster_folders,

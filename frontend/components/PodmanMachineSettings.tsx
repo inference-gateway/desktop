@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
+import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { api, type MachineSize, type PodmanMachine } from "@/lib/tauri";
+import { knotsOf } from "@/lib/podman-machine";
+import { api, type MachineSize, type MachineSummary, type PodmanMachine } from "@/lib/tauri";
+import { cn } from "@/lib/utils";
 import { HINT_CLASS, Problem } from "./ClusterParts";
 
 const LIBKRUN = "libkrun";
@@ -39,40 +42,130 @@ function proposedSize({ size, recommended }: PodmanMachine): MachineSize {
   };
 }
 
-/** `(recommended)` under the point of a slider's track where the recommended value sits, which moves the slider
- * there. The native thumb's centre travels half a thumb in from each end of the track. */
-function RecommendedMark({
-  value,
+function sizeText(size: MachineSize) {
+  return `${size.cpus} CPUs, ${size.memory_gib} GiB memory, ${size.disk_gib} GiB disk`;
+}
+
+/** Where `value` sits along a slider's track. The native thumb's centre travels half a thumb in from each end. */
+function trackOffset(value: number, min: number, max: number) {
+  const fraction = max > min ? (value - min) / (max - min) : 0;
+  return `calc(${fraction} * (100% - ${THUMB_PX}px) + ${THUMB_PX / 2}px)`;
+}
+
+/** The knots under a slider's track: one per step, the recommended value's in the primary colour with
+ * `(recommended)` under it, and the machine's current value, when there is a machine, in green with `(current)` above
+ * the track, so the two labels never meet. */
+function Knots({
   min,
   max,
-  label,
-  onPick,
+  step,
+  recommended,
+  current,
 }: {
-  value: number;
   min: number;
   max: number;
-  label: string;
-  onPick: () => void;
+  step: number;
+  recommended: number;
+  current: number | null;
 }) {
-  if (value < min || value > max) return null;
-  const fraction = max > min ? (value - min) / (max - min) : 0;
+  const within = (value: number) => value >= min && value <= max;
   return (
-    <button
-      type="button"
-      aria-label={`Use recommended ${label}`}
-      onClick={onPick}
-      style={{ left: `calc(${fraction} * (100% - ${THUMB_PX}px) + ${THUMB_PX / 2}px)` }}
-      className="absolute top-full -translate-x-1/2 whitespace-nowrap text-[0.65rem] text-muted-foreground hover:text-foreground"
-    >
-      (recommended)
-    </button>
+    <>
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-full h-1.5">
+        {knotsOf(min, max, step).map((knot) => (
+          <span
+            key={knot}
+            style={{ left: trackOffset(knot, min, max) }}
+            className="absolute top-0 h-1.5 w-px -translate-x-1/2 bg-muted-foreground/40"
+          />
+        ))}
+        {within(recommended) && (
+          <span
+            style={{ left: trackOffset(recommended, min, max) }}
+            className="absolute top-0 h-2 w-0.5 -translate-x-1/2 bg-primary"
+          />
+        )}
+        {current !== null && within(current) && (
+          <span
+            style={{ left: trackOffset(current, min, max) }}
+            className="absolute top-0 h-2 w-0.5 -translate-x-1/2 bg-emerald-500"
+          />
+        )}
+      </div>
+      {within(recommended) && (
+        <span
+          style={{ left: trackOffset(recommended, min, max) }}
+          className="pointer-events-none absolute top-full mt-2 -translate-x-1/2 select-none whitespace-nowrap text-[0.65rem] text-primary"
+        >
+          (recommended)
+        </span>
+      )}
+      {current !== null && within(current) && (
+        <span
+          style={{ left: trackOffset(current, min, max) }}
+          className="pointer-events-none absolute bottom-full -translate-x-1/2 select-none whitespace-nowrap text-[0.65rem] text-emerald-500"
+        >
+          (current)
+        </span>
+      )}
+    </>
+  );
+}
+
+/** One Podman machine: whether it runs, its provider and size, whether the local cluster uses it, and a delete that
+ * asks for a second click. */
+function MachineRow({
+  machine,
+  used,
+  disabled,
+  onDelete,
+}: {
+  machine: MachineSummary;
+  used: boolean;
+  disabled: boolean;
+  onDelete: () => void;
+}) {
+  const [armed, setArmed] = useState(false);
+  return (
+    <li className="flex items-center gap-2 text-[0.8rem]">
+      <span
+        aria-hidden
+        className={cn("size-2 shrink-0 rounded-full", machine.running ? "bg-emerald-500" : "bg-muted-foreground/40")}
+      />
+      <span className="font-medium">{machine.name}</span>
+      <span className={HINT_CLASS}>
+        {`${machine.running ? "running" : "stopped"} on ${machine.provider} - ${sizeText(machine.size)}`}
+        {used && " - the local cluster's"}
+      </span>
+      <button
+        aria-label={`Delete Podman machine ${machine.name}`}
+        title={
+          armed
+            ? `Click again to delete ${machine.name} and everything on it${used ? ", the local cluster included" : ""}`
+            : "Delete machine"
+        }
+        disabled={disabled}
+        onClick={() => {
+          if (!armed) return setArmed(true);
+          setArmed(false);
+          onDelete();
+        }}
+        onMouseLeave={() => setArmed(false)}
+        className={cn(
+          "inline-flex items-center justify-center rounded p-[0.15rem] text-muted-foreground hover:text-foreground disabled:opacity-50",
+          armed && "text-destructive hover:text-destructive",
+        )}
+      >
+        <Trash2 size={12} />
+      </button>
+    </li>
   );
 }
 
 /** The Podman machine the local cluster runs on, sized with sliders the way Docker Desktop sizes its VM, starting at
- * the recommended size. With no machine this creates a rootful libkrun one, one on another provider is replaced once
- * confirmed, applying a size to a libkrun one restarts it, and recreating it deletes it first. It shows nothing while
- * Podman or krunkit is missing. */
+ * the recommended size, under a list of every machine on this Mac. With no machine this creates a rootful libkrun one,
+ * one on another provider is replaced once confirmed, applying a size to a libkrun one restarts it, and recreating it
+ * deletes it first. It shows nothing while Podman or krunkit is missing. */
 export function PodmanMachineSettings({ busy, onChanged }: { busy: boolean; onChanged: () => void }) {
   const [machine, setMachine] = useState<PodmanMachine | null>(null);
   const [size, setSize] = useState<MachineSize | null>(null);
@@ -99,12 +192,12 @@ export function PodmanMachineSettings({ busy, onChanged }: { busy: boolean; onCh
   const settled = onLibkrun && machine.running && machine.rootful && unchanged;
   const blocked = working !== "" || busy;
 
-  const apply = async (recreate: boolean, progress: string) => {
+  const run = async (work: () => Promise<void>, progress: string) => {
     setConfirming(null);
     setWorking(progress);
     setProblem("");
     try {
-      await api.sizePodmanMachine(size, recreate);
+      await work();
       onChanged();
     } catch (e) {
       setProblem(String(e));
@@ -113,6 +206,7 @@ export function PodmanMachineSettings({ busy, onChanged }: { busy: boolean; onCh
       load();
     }
   };
+  const apply = (recreate: boolean, progress: string) => run(() => api.sizePodmanMachine(size, recreate), progress);
 
   const valueText = (key: keyof MachineSize, unit: string) =>
     existing && size[key] !== machine.size[key]
@@ -124,8 +218,21 @@ export function PodmanMachineSettings({ busy, onChanged }: { busy: boolean; onCh
       <h3 className="text-[0.9rem] font-semibold">Podman machine</h3>
       <p className={HINT_CLASS}>{hintOf(machine)}</p>
       <Problem text={problem} />
+      {machine.machines.length > 0 && (
+        <ul className="flex flex-col gap-1">
+          {machine.machines.map((listed) => (
+            <MachineRow
+              key={listed.name}
+              machine={listed}
+              used={listed.name === machine.name}
+              disabled={blocked}
+              onDelete={() => run(() => api.deletePodmanMachine(listed.name), `Deleting ${listed.name}...`)}
+            />
+          ))}
+        </ul>
+      )}
       {SLIDERS.map(({ key, id, label, unit }) => (
-        <div key={key} className="flex items-center gap-3 pb-4 text-[0.8rem]">
+        <div key={key} className="flex items-center gap-3 pt-3 pb-5 text-[0.8rem]">
           <Label htmlFor={id} className="w-16">
             {label}
           </Label>
@@ -141,12 +248,12 @@ export function PodmanMachineSettings({ busy, onChanged }: { busy: boolean; onCh
               onChange={(e) => setSize({ ...size, [key]: Number(e.target.value) })}
               className="h-1 w-full accent-primary"
             />
-            <RecommendedMark
-              value={machine.recommended[key]}
+            <Knots
               min={machine.minimum[key]}
               max={machine.limits[key]}
-              label={label}
-              onPick={() => setSize({ ...size, [key]: machine.recommended[key] })}
+              step={machine.steps[key]}
+              recommended={machine.recommended[key]}
+              current={existing ? machine.size[key] : null}
             />
           </div>
           <span className="tabular-nums">{valueText(key, unit)}</span>

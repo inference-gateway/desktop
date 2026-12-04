@@ -8,9 +8,14 @@ const KIB_PER_GIB: u64 = 1 << 20;
 const MIB_PER_GIB: u64 = 1 << 10;
 const RECOMMENDED_PERCENT: u64 = 70;
 const PERCENT: u64 = 100;
-const CPU_STEP: u64 = 1;
-const MEMORY_STEP_GIB: u64 = 4;
-const DISK_STEP_GIB: u64 = 50;
+/// What a recommended size is rounded to, and the knots the sliders mark.
+const STEPS: MachineSize = MachineSize {
+    cpus: 1,
+    memory_gib: 4,
+    disk_gib: 50,
+};
+const DEFAULT_MACHINE: &str = "podman-machine-default";
+const RECOMMENDED_DISK_GIB: u64 = 20;
 const SMALLEST: MachineSize = MachineSize {
     cpus: 1,
     memory_gib: 2,
@@ -51,6 +56,24 @@ impl Listed {
             disk_gib: gib(&self.disk_size),
         }
     }
+
+    fn summary(&self) -> MachineSummary {
+        MachineSummary {
+            name: self.name.clone(),
+            provider: self.provider.clone(),
+            running: self.running,
+            size: self.size(),
+        }
+    }
+}
+
+/// One Podman machine as the Compute tab lists it.
+#[derive(Debug, PartialEq, Serialize)]
+pub(crate) struct MachineSummary {
+    name: String,
+    provider: String,
+    running: bool,
+    size: MachineSize,
 }
 
 /// How big a Podman machine is: its CPUs, and its memory and disk in GiB.
@@ -72,19 +95,22 @@ impl MachineSize {
 }
 
 /// The Podman machine the local cluster runs on, as the Compute tab sizes it:
-/// its provider, None while there is none, whether it runs and is rootful, its
-/// size or what a new one gets, the size recommended for it, and the least and
-/// most its sliders offer. A machine's disk only grows, so its own size is the
-/// least there.
+/// its name and provider, None while there is none, whether it runs and is
+/// rootful, its size or what a new one gets, the size recommended for it and
+/// the steps that is rounded to, the least and most its sliders offer, and
+/// every machine on this Mac. A disk only grows, so its own is the least.
 #[derive(Debug, PartialEq, Serialize)]
 pub(crate) struct PodmanMachine {
+    name: Option<String>,
     provider: Option<String>,
     running: bool,
     rootful: bool,
     size: MachineSize,
     recommended: MachineSize,
+    steps: MachineSize,
     minimum: MachineSize,
     limits: MachineSize,
+    machines: Vec<MachineSummary>,
 }
 
 fn gib(bytes: &str) -> u64 {
@@ -162,35 +188,42 @@ fn rounded_share(total: u64, step: u64) -> u64 {
 }
 
 /// The size the Compute tab recommends and gives a new machine: about 70% of
-/// this Mac's cores, memory and free disk, rounded so the numbers read well.
+/// this Mac's cores and memory, rounded so the numbers read well, and a small
+/// disk, since the disk can grow later and never shrinks.
 fn recommended(host: MachineSize) -> MachineSize {
     MachineSize {
-        cpus: rounded_share(host.cpus, CPU_STEP),
-        memory_gib: rounded_share(host.memory_gib, MEMORY_STEP_GIB),
-        disk_gib: rounded_share(host.disk_gib, DISK_STEP_GIB),
+        cpus: rounded_share(host.cpus, STEPS.cpus),
+        memory_gib: rounded_share(host.memory_gib, STEPS.memory_gib),
+        disk_gib: RECOMMENDED_DISK_GIB.min(host.disk_gib),
     }
     .at_least(SMALLEST)
 }
 
-fn machine_of(machine: Option<Listed>, host: MachineSize) -> PodmanMachine {
-    let Some(machine) = machine else {
+fn machine_of(listed: Vec<Listed>, host: MachineSize) -> PodmanMachine {
+    let machines = listed.iter().map(Listed::summary).collect();
+    let Some(machine) = chosen(listed) else {
         return PodmanMachine {
+            name: None,
             provider: None,
             running: false,
             rootful: false,
             size: recommended(host),
             recommended: recommended(host),
+            steps: STEPS,
             minimum: SMALLEST,
             limits: host.at_least(SMALLEST),
+            machines,
         };
     };
     let size = machine.size();
     let on_libkrun = machine.provider == LIBKRUN;
     PodmanMachine {
         rootful: rootful(&machine.name),
+        name: Some(machine.name),
         running: machine.running,
         size,
         recommended: recommended(host),
+        steps: STEPS,
         minimum: if on_libkrun {
             MachineSize {
                 disk_gib: size.disk_gib,
@@ -201,21 +234,30 @@ fn machine_of(machine: Option<Listed>, host: MachineSize) -> PodmanMachine {
         },
         limits: host.at_least(size),
         provider: Some(machine.provider),
+        machines,
     }
 }
 
 fn mock_machine() -> PodmanMachine {
     PodmanMachine {
+        name: Some(DEFAULT_MACHINE.into()),
         provider: Some(LIBKRUN.into()),
         running: true,
         rootful: true,
         size: MOCK_SIZE,
         recommended: recommended(MOCK_HOST),
+        steps: STEPS,
         minimum: MachineSize {
             disk_gib: MOCK_SIZE.disk_gib,
             ..SMALLEST
         },
         limits: MOCK_HOST,
+        machines: vec![MachineSummary {
+            name: DEFAULT_MACHINE.into(),
+            provider: LIBKRUN.into(),
+            running: true,
+            size: MOCK_SIZE,
+        }],
     }
 }
 
@@ -226,7 +268,7 @@ fn machine_now() -> Result<PodmanMachine, String> {
     if !crate::compute::cluster_gpu::krunkit_installed() {
         return Err("krunkit is not installed".into());
     }
-    Ok(machine_of(chosen(listed()?), host_limits()))
+    Ok(machine_of(listed()?, host_limits()))
 }
 
 fn size_args(size: MachineSize) -> [String; 4] {
@@ -294,6 +336,18 @@ fn size_machine(size: MachineSize, recreate: bool) -> Result<(), String> {
     }
 }
 
+/// Deletes the Podman machine `name` and every container on it. Only a
+/// machine `podman machine list` shows is deleted.
+fn delete_machine(name: &str) -> Result<(), String> {
+    if crate::env::mock_mode() {
+        return Ok(());
+    }
+    if !listed()?.iter().any(|machine| machine.name == name) {
+        return Err(format!("There is no Podman machine named {name}"));
+    }
+    podman(&["machine", "rm", "--force", name]).map(drop)
+}
+
 /// The Podman machine the local cluster runs on, its size and the most this
 /// Mac can give it. Fails while Podman or krunkit is missing.
 #[tauri::command]
@@ -310,6 +364,14 @@ pub(crate) async fn size_podman_machine(size: MachineSize, recreate: bool) -> Re
     tokio::task::spawn_blocking(move || size_machine(size, recreate))
         .await
         .map_err(|e| format!("sizing the Podman machine stopped: {e}"))?
+}
+
+/// Deletes a Podman machine and everything on it.
+#[tauri::command]
+pub(crate) async fn delete_podman_machine(name: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || delete_machine(&name))
+        .await
+        .map_err(|e| format!("deleting the Podman machine stopped: {e}"))?
 }
 
 #[cfg(test)]
@@ -346,26 +408,26 @@ mod tests {
     }
 
     #[test]
-    fn a_new_machine_gets_the_recommended_size_of_about_70_percent_rounded() {
-        let machine = machine_of(None, host());
+    fn a_new_machine_gets_70_percent_of_cores_and_memory_rounded_and_a_small_disk() {
+        let machine = machine_of(Vec::new(), host());
         assert_eq!(machine.provider, None);
         let recommended = MachineSize {
             cpus: 10,
             memory_gib: 32,
-            disk_gib: 300,
+            disk_gib: RECOMMENDED_DISK_GIB,
         };
         assert_eq!(machine.size, recommended);
         assert_eq!(machine.recommended, recommended);
         assert_eq!(machine.minimum, SMALLEST);
         assert_eq!(machine.limits, host());
+        assert!(machine.machines.is_empty());
     }
 
     #[test]
-    fn the_recommended_size_rounds_to_whole_cpus_4_gib_of_memory_and_50_gib_of_disk() {
-        assert_eq!(rounded_share(16, MEMORY_STEP_GIB), 12);
-        assert_eq!(rounded_share(8, MEMORY_STEP_GIB), 4);
-        assert_eq!(rounded_share(495, DISK_STEP_GIB), 350);
-        assert_eq!(rounded_share(8, CPU_STEP), 6);
+    fn the_recommended_size_rounds_to_whole_cpus_and_4_gib_of_memory() {
+        assert_eq!(rounded_share(16, STEPS.memory_gib), 12);
+        assert_eq!(rounded_share(8, STEPS.memory_gib), 4);
+        assert_eq!(rounded_share(8, STEPS.cpus), 6);
         assert_eq!(
             recommended(MachineSize {
                 cpus: 1,

@@ -194,6 +194,7 @@ commands.allow = [
     "save_local_cluster_runtime",
     "podman_machine",
     "size_podman_machine",
+    "delete_podman_machine",
     "computer_resources",
     "provision_local_cluster",
     "cluster_folders",
