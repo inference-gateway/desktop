@@ -75,8 +75,6 @@ commands.allow = [
     "open_url",
     "check_updates",
     "install_desktop_update",
-    "stt_status",
-    "prepare_stt",
     "transcribe_audio",
     "list_voice_samples",
     "add_voice_sample",

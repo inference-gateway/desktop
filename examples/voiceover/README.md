@@ -22,7 +22,7 @@ The app takes its model list from that file's `models:` block, the `infer` child
 
 ## Set up
 
-1. Create a project named `demo` (New project in the sidebar) and pick **Content** in `Type of project demo` under Settings > Projects. In a real run this installs the bundled skill, ffmpeg and whisper into `~/.infer`. In mock mode it just clears the warning.
+1. Create a project named `demo` (New project in the sidebar) and pick **Content** in `Type of project demo` under Settings > Projects. In a real run this installs the bundled skill and ffmpeg into `~/.infer`. In mock mode it just clears the warning.
 2. In the demo project, press **Add recording** in the media pool at the bottom of the timeline and pick your renamed `demo.mov`. It copies into the project's `media/` folder.
 3. The timeline is empty until the first prompt lands. Approve each Write card as it appears, or move the status bar's mode to Auto to run without asking.
 

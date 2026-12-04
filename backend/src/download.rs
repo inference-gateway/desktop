@@ -82,7 +82,7 @@ pub(crate) fn find_checksum(checksums_text: &str, asset_name: &str) -> Option<St
 pub(crate) fn gh_bin() -> &'static std::path::Path {
     static GH: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
     GH.get_or_init(|| {
-        crate::stt::find_on_path("gh")
+        crate::cli::binaries::find_on_path("gh")
             .or_else(|| {
                 [
                     std::path::PathBuf::from("/opt/homebrew/bin/gh"),

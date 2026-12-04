@@ -1085,7 +1085,7 @@ export function TimelineView() {
       timeline && source === video && name
         ? name
         : `${video.replace(/^media\//, "").replace(VIDEO_EXT, "")}.timeline.json`;
-    const prompt = `Add my cloned voice to ${video}: write ${target} and make the audio for every clip. Set "source_audio" yourself: "transcribe" only if the recording has speech that whisper can transcribe, otherwise "mute" and narrate what happens on screen from the keyframes. Never boost, filter or retry the audio.`;
+    const prompt = `Add my cloned voice to ${video}: write ${target} and make the audio for every clip. Set "source_audio" yourself: "transcribe" only if the recording has speech that can be transcribed, otherwise "mute" and narrate what happens on screen from the keyframes. Never boost, filter or retry the audio.`;
     promptProject(project, prompt).catch((e) => setError(String(e)));
   };
 

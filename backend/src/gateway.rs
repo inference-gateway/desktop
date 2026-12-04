@@ -193,6 +193,7 @@ pub(crate) fn spawn_gateway(bin: &Path) -> Result<std::process::Child, String> {
         .env("TELEMETRY_ENABLED", "true")
         .env("TELEMETRY_TRACING_ENABLED", "true")
         .env("IMAGES_ENABLED", "true")
+        .env("TRANSCRIPTIONS_ENABLED", "true")
         .env("CLIENT_RESPONSE_HEADER_TIMEOUT", "200s")
         .env("SERVER_WRITE_TIMEOUT", "200s")
         .stdout(std::process::Stdio::null())

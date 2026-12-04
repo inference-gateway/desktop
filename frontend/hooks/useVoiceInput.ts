@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
-import { api, Channel, type ProgressEvent, type SttStatus } from "@/lib/tauri";
+import { api } from "@/lib/tauri";
 import { downsample, encodeWav, mergeChunks } from "@/lib/audio";
 import { autoGrow } from "@/lib/textarea";
 
 const MAX_REC_MS = 30000;
 const INTERIM_MS = 2000;
-const WHISPER_SAMPLE_RATE = 16000;
+const TRANSCRIPTION_SAMPLE_RATE = 16000;
 
 /** The microphone permission, or null where WebKit does not expose it and the
  * browser asks on first use instead. */
@@ -36,18 +36,13 @@ export type VoiceInput = {
 };
 
 /** Voice-to-text: capture in the WebView, resample to 16kHz mono WAV and hand it
- * to the Rust transcribe_audio command (whisper.cpp). The mic is greyed when
- * whisper is unavailable, permission is denied, or the agent is running. */
+ * to the Rust transcribe_audio command, which the gateway transcribes. The mic
+ * is greyed when permission is denied or the agent is running. */
 export function useVoiceInput({ textareaRef, running, setStatus, setError }: Options): VoiceInput {
-  const [sttBinary, setSttBinary] = useState(false);
-  const [sttModel, setSttModel] = useState(false);
-  const [sttDownloadable, setSttDownloadable] = useState(false);
-  const [sttHint, setSttHint] = useState("");
   const [micPermission, setMicPermission] = useState<string>("prompt");
   const [recording, setRecording] = useState(false);
 
   const recordingRef = useRef(false);
-  const preparingRef = useRef(false);
   const mediaStream = useRef<MediaStream | null>(null);
   const audioCtx = useRef<AudioContext | null>(null);
   const recNode = useRef<ScriptProcessorNode | null>(null);
@@ -59,23 +54,7 @@ export function useVoiceInput({ textareaRef, running, setStatus, setError }: Opt
   const interimFlight = useRef<Promise<void> | null>(null);
   const baseText = useRef("");
 
-  const refreshSttStatus = useCallback(async (): Promise<SttStatus | null> => {
-    try {
-      const s = await api.sttStatus();
-      setSttBinary(s.binary);
-      setSttModel(s.model);
-      setSttDownloadable(s.downloadable);
-      setSttHint(s.hint);
-      return s;
-    } catch {
-      setSttBinary(false);
-      setSttModel(false);
-      return null;
-    }
-  }, []);
-
   useEffect(() => {
-    refreshSttStatus();
     queryMicPermission().then((st) => {
       if (!st) return;
       setMicPermission(st.state);
@@ -87,29 +66,7 @@ export function useVoiceInput({ textareaRef, running, setStatus, setError }: Opt
       mediaStream.current?.getTracks().forEach((t) => t.stop());
       audioCtx.current?.close();
     };
-  }, [refreshSttStatus]);
-
-  const ensureStt = useCallback(async () => {
-    const ch = new Channel<ProgressEvent>();
-    ch.onmessage = (e) => {
-      switch (e.kind) {
-        case "Checking":
-          setStatus("Preparing voice input...");
-          break;
-        case "Installing":
-          setStatus("Installing tools...");
-          break;
-        case "Downloading":
-          setStatus(
-            e.total > 0
-              ? `Downloading voice model... ${Math.round((e.received / e.total) * 100)}%`
-              : "Downloading voice model...",
-          );
-          break;
-      }
-    };
-    await api.prepareStt(ch);
-  }, [setStatus]);
+  }, []);
 
   /** Composes dictated text into the composer over what was there before
    * dictation started. Null reverts to that base text (drops provisional text). */
@@ -159,7 +116,7 @@ export function useVoiceInput({ textareaRef, running, setStatus, setError }: Opt
       setStatus("No audio captured");
       return;
     }
-    const wav = encodeWav(downsample(samples, ctxRate, WHISPER_SAMPLE_RATE), WHISPER_SAMPLE_RATE);
+    const wav = encodeWav(downsample(samples, ctxRate, TRANSCRIPTION_SAMPLE_RATE), TRANSCRIPTION_SAMPLE_RATE);
 
     setStatus("Transcribing...");
     try {
@@ -185,7 +142,10 @@ export function useVoiceInput({ textareaRef, running, setStatus, setError }: Opt
     const samples = mergeChunks(recChunks.current);
     if (samples.length === 0) return;
     interimBusy.current = true;
-    const wav = encodeWav(downsample(samples, recSampleRate.current, WHISPER_SAMPLE_RATE), WHISPER_SAMPLE_RATE);
+    const wav = encodeWav(
+      downsample(samples, recSampleRate.current, TRANSCRIPTION_SAMPLE_RATE),
+      TRANSCRIPTION_SAMPLE_RATE,
+    );
     interimFlight.current = api
       .transcribeAudio(Array.from(wav))
       .then((text) => {
@@ -237,41 +197,19 @@ export function useVoiceInput({ textareaRef, running, setStatus, setError }: Opt
       await stopRecording();
       return;
     }
-    if (running || preparingRef.current) return;
-    if (!(sttBinary && sttModel)) {
-      if (!window.confirm("Download voice support (~75 MB)? One-time setup.")) return;
-      preparingRef.current = true;
-      let fresh: SttStatus | null;
-      try {
-        await ensureStt();
-        fresh = await refreshSttStatus();
-      } catch (err) {
-        setError(`Voice setup failed: ${err}`);
-        await refreshSttStatus();
-        return;
-      } finally {
-        preparingRef.current = false;
-      }
-      if (!(fresh && fresh.binary && fresh.model)) return;
-    }
+    if (running) return;
     await startRecording();
-  }, [running, sttBinary, sttModel, ensureStt, refreshSttStatus, startRecording, stopRecording, setError]);
+  }, [running, startRecording, stopRecording]);
 
   const denied = micPermission === "denied";
-  const ready = sttBinary && sttModel;
-  const canPrepare = sttBinary || sttDownloadable;
-  const disabled = recording ? false : running || denied || !(ready || canPrepare);
+  const disabled = recording ? false : running || denied;
   const title = running
     ? "Wait for the current message to finish"
     : denied
       ? "Microphone access denied - enable it in System Settings"
-      : !canPrepare
-        ? sttHint || "Voice input unavailable"
-        : recording
-          ? "Stop recording"
-          : !ready
-            ? "Click to set up voice input (downloads once)"
-            : "Voice input";
+      : recording
+        ? "Stop recording"
+        : "Voice input";
 
   return { recording, disabled, title, onClick: () => void onClick() };
 }

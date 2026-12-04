@@ -244,8 +244,6 @@ pub fn run() {
             scheduler::open_url,
             updates::check_updates,
             updates::install_desktop_update,
-            stt::stt_status,
-            stt::prepare_stt,
             stt::transcribe_audio,
             tts_samples::list_voice_samples,
             tts_samples::add_voice_sample,

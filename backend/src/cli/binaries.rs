@@ -1,7 +1,6 @@
 use crate::cli::launch::infer_env;
 use crate::download::ProgressEvent;
 use crate::env::{bin_dir, home_dir, infer_bin_path};
-use crate::stt::{find_on_path, is_executable_file};
 use std::path::PathBuf;
 use std::process::Output;
 use tauri::ipc::Channel;
@@ -35,6 +34,38 @@ fn bin_file_name(name: &str) -> String {
     }
 }
 
+pub(crate) fn is_executable_file(p: &std::path::Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(p)
+            .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    {
+        p.is_file()
+    }
+}
+
+/// First matching executable named `name` on PATH.
+pub(crate) fn find_on_path(name: &str) -> Option<PathBuf> {
+    for dir in std::env::split_paths(&crate::env::composed_path()) {
+        let candidate = dir.join(name);
+        if is_executable_file(&candidate) {
+            return Some(candidate);
+        }
+        #[cfg(windows)]
+        {
+            let exe = dir.join(format!("{}.exe", name));
+            if is_executable_file(&exe) {
+                return Some(exe);
+            }
+        }
+    }
+    None
+}
+
 /// The CLI-managed copy of a binary in ~/.infer/bin/tools, if installed.
 pub(crate) fn owned_bin(name: &str) -> Option<PathBuf> {
     let owned = tools_dir().join(bin_file_name(name));
@@ -64,16 +95,6 @@ pub(crate) fn ensure(names: &[&str], on_event: &Channel<ProgressEvent>) -> Resul
         return Err(cli_error(&output.stderr));
     }
     Ok(())
-}
-
-/// Whether the release publishes `name` for this platform. Assumes it does when
-/// the CLI cannot tell, so an install attempt surfaces the actual error.
-pub(crate) fn has_prebuilt(name: &str) -> bool {
-    status(&[name]).map_or(true, |statuses| {
-        statuses
-            .iter()
-            .all(|(_, state)| *state != BinaryState::Unavailable)
-    })
 }
 
 fn on_disk(name: &str) -> bool {
