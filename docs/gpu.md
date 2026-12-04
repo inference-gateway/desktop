@@ -13,7 +13,7 @@ CONTAINERS_MACHINE_PROVIDER=libkrun podman machine init --rootful --now
 Then, under **Settings > Compute**:
 
 1. Under **Local cluster runtime**, choose **Podman**. When something is missing - Podman, krunkit, a machine on `libkrun`, a rootful machine - the tab says what, with the command that fixes it.
-2. Press the container button, **Provision local cluster**. The cluster's row then reads `Kubernetes on Podman with GPU`, and the CLI restarts so the daemon runs the workspace.
+2. Press the container button, **Provision local cluster**. While something is missing it stays disabled, and hovering it shows what. The cluster's row then reads `Kubernetes on Podman with GPU`, and the CLI restarts so the daemon runs the workspace.
 
 The choice is saved in `~/.infer/cluster_folders.yaml`, beside the cluster's folders. A cluster that already runs on the other runtime moves only when it is recreated, which deletes its machines and everything on them. The tab asks before it does that, the same way as for changed folders. A Mac that stays on Docker keeps its cluster as it is.
 

@@ -350,18 +350,23 @@ export function ComputeTab() {
             >
               Detect clusters
             </Button>
-            {ready && (
+            <span
+              title={
+                ready
+                  ? `Provision a local k3s cluster in ${runtimeLabel} with an ubuntu-desktop workspace on it`
+                  : (local?.problem ?? "Checking the local cluster's runtime...")
+              }
+            >
               <Button
                 variant="outline"
                 size="sm"
                 aria-label="Provision local cluster"
-                title={`Provision a local k3s cluster in ${runtimeLabel} with an ubuntu-desktop workspace on it`}
-                disabled={provisioning || !supported}
+                disabled={provisioning || !supported || !ready}
                 onClick={() => provision()}
               >
                 <Container size={14} className={provisioning ? "animate-pulse" : ""} />
               </Button>
-            )}
+            </span>
             <span className={HINT_CLASS}>
               Detecting adds every kubeconfig context as a cluster in the infer-workspaces namespace, with the names of
               your saved API keys for its gateway.{" "}
