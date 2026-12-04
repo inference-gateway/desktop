@@ -1,13 +1,16 @@
 use crate::compute::local_cluster::{self, Runtime};
 use serde::{Deserialize, Serialize};
-use std::num::NonZeroUsize;
 
 /// The only Podman machine provider that hands its machine this Mac's GPU.
 pub(crate) const LIBKRUN: &str = "libkrun";
 const BYTES_PER_GIB: u64 = 1 << 30;
 const KIB_PER_GIB: u64 = 1 << 20;
 const MIB_PER_GIB: u64 = 1 << 10;
-const DEFAULT_DISK_GIB: u64 = 100;
+const RECOMMENDED_PERCENT: u64 = 70;
+const PERCENT: u64 = 100;
+const CPU_STEP: u64 = 1;
+const MEMORY_STEP_GIB: u64 = 4;
+const DISK_STEP_GIB: u64 = 50;
 const SMALLEST: MachineSize = MachineSize {
     cpus: 1,
     memory_gib: 2,
@@ -16,7 +19,7 @@ const SMALLEST: MachineSize = MachineSize {
 const MOCK_SIZE: MachineSize = MachineSize {
     cpus: 4,
     memory_gib: 8,
-    disk_gib: DEFAULT_DISK_GIB,
+    disk_gib: 100,
 };
 const MOCK_HOST: MachineSize = MachineSize {
     cpus: 8,
@@ -35,7 +38,7 @@ pub(crate) struct Listed {
     #[serde(rename = "VMType")]
     pub(crate) provider: String,
     #[serde(rename = "CPUs")]
-    cpus: usize,
+    cpus: u64,
     memory: String,
     disk_size: String,
 }
@@ -53,7 +56,7 @@ impl Listed {
 /// How big a Podman machine is: its CPUs, and its memory and disk in GiB.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub(crate) struct MachineSize {
-    cpus: usize,
+    cpus: u64,
     memory_gib: u64,
     disk_gib: u64,
 }
@@ -70,14 +73,16 @@ impl MachineSize {
 
 /// The Podman machine the local cluster runs on, as the Compute tab sizes it:
 /// its provider, None while there is none, whether it runs and is rootful, its
-/// size or what a new one gets, and the least and most its sliders offer. A
-/// machine's disk only grows, so its own size is the least there.
+/// size or what a new one gets, the size recommended for it, and the least and
+/// most its sliders offer. A machine's disk only grows, so its own size is the
+/// least there.
 #[derive(Debug, PartialEq, Serialize)]
 pub(crate) struct PodmanMachine {
     provider: Option<String>,
     running: bool,
     rootful: bool,
     size: MachineSize,
+    recommended: MachineSize,
     minimum: MachineSize,
     limits: MachineSize,
 }
@@ -145,19 +150,24 @@ fn free_disk_gib() -> u64 {
 /// free on the home volume, where Podman keeps the machine's disk.
 fn host_limits() -> MachineSize {
     MachineSize {
-        cpus: std::thread::available_parallelism().map_or(1, NonZeroUsize::get),
+        cpus: std::thread::available_parallelism().map_or(1, |cpus| cpus.get() as u64),
         memory_gib: host_memory_gib(),
         disk_gib: free_disk_gib(),
     }
 }
 
-/// What a new machine gets: half this Mac's cores and memory, as Docker
-/// Desktop gives its VM, and Podman's own default disk.
-fn suggested(limits: MachineSize) -> MachineSize {
+/// `RECOMMENDED_PERCENT` of `total`, rounded to the nearest `step`.
+fn rounded_share(total: u64, step: u64) -> u64 {
+    (total * RECOMMENDED_PERCENT + step * PERCENT / 2) / (step * PERCENT) * step
+}
+
+/// The size the Compute tab recommends and gives a new machine: about 70% of
+/// this Mac's cores, memory and free disk, rounded so the numbers read well.
+fn recommended(host: MachineSize) -> MachineSize {
     MachineSize {
-        cpus: limits.cpus / 2,
-        memory_gib: limits.memory_gib / 2,
-        disk_gib: DEFAULT_DISK_GIB.min(limits.disk_gib),
+        cpus: rounded_share(host.cpus, CPU_STEP),
+        memory_gib: rounded_share(host.memory_gib, MEMORY_STEP_GIB),
+        disk_gib: rounded_share(host.disk_gib, DISK_STEP_GIB),
     }
     .at_least(SMALLEST)
 }
@@ -168,7 +178,8 @@ fn machine_of(machine: Option<Listed>, host: MachineSize) -> PodmanMachine {
             provider: None,
             running: false,
             rootful: false,
-            size: suggested(host),
+            size: recommended(host),
+            recommended: recommended(host),
             minimum: SMALLEST,
             limits: host.at_least(SMALLEST),
         };
@@ -179,6 +190,7 @@ fn machine_of(machine: Option<Listed>, host: MachineSize) -> PodmanMachine {
         rootful: rootful(&machine.name),
         running: machine.running,
         size,
+        recommended: recommended(host),
         minimum: if on_libkrun {
             MachineSize {
                 disk_gib: size.disk_gib,
@@ -198,6 +210,7 @@ fn mock_machine() -> PodmanMachine {
         running: true,
         rootful: true,
         size: MOCK_SIZE,
+        recommended: recommended(MOCK_HOST),
         minimum: MachineSize {
             disk_gib: MOCK_SIZE.disk_gib,
             ..SMALLEST
@@ -262,22 +275,21 @@ fn resize(machine: &Listed, size: MachineSize) -> Result<(), String> {
     local_cluster::restart_node(Runtime::Podman)
 }
 
-/// Gives the local cluster a rootful libkrun machine of `size` that runs. One
-/// on another provider is replaced only when `replace` says so, because that
-/// deletes it and its containers, and resizing a machine restarts it.
-fn size_machine(size: MachineSize, replace: bool) -> Result<(), String> {
+/// Gives the local cluster a rootful libkrun machine of `size` that runs. A
+/// machine is deleted and created anew only when `recreate` says so, because
+/// that deletes its containers, the local cluster's node among them. One on
+/// another provider can only be recreated, and resizing a machine restarts it.
+fn size_machine(size: MachineSize, recreate: bool) -> Result<(), String> {
     if crate::env::mock_mode() {
         return Ok(());
     }
     match chosen(listed()?) {
         None => podman_owned(&init_args(size)).map(drop),
-        Some(machine) if machine.provider != LIBKRUN => {
-            if !replace {
-                return Err(REPLACE_REFUSED.into());
-            }
+        Some(machine) if recreate => {
             podman(&["machine", "rm", "--force", &machine.name])?;
             podman_owned(&init_args(size)).map(drop)
         }
+        Some(machine) if machine.provider != LIBKRUN => Err(REPLACE_REFUSED.into()),
         Some(machine) => resize(&machine, size),
     }
 }
@@ -294,8 +306,8 @@ pub(crate) async fn podman_machine() -> Result<PodmanMachine, String> {
 /// Creates, replaces or resizes the Podman machine the local cluster runs on.
 /// Creating one downloads its image, so it takes minutes.
 #[tauri::command]
-pub(crate) async fn size_podman_machine(size: MachineSize, replace: bool) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || size_machine(size, replace))
+pub(crate) async fn size_podman_machine(size: MachineSize, recreate: bool) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || size_machine(size, recreate))
         .await
         .map_err(|e| format!("sizing the Podman machine stopped: {e}"))?
 }
@@ -334,21 +346,28 @@ mod tests {
     }
 
     #[test]
-    fn a_new_machine_gets_half_the_mac_and_podmans_default_disk() {
+    fn a_new_machine_gets_the_recommended_size_of_about_70_percent_rounded() {
         let machine = machine_of(None, host());
         assert_eq!(machine.provider, None);
-        assert_eq!(
-            machine.size,
-            MachineSize {
-                cpus: 7,
-                memory_gib: 24,
-                disk_gib: DEFAULT_DISK_GIB
-            }
-        );
+        let recommended = MachineSize {
+            cpus: 10,
+            memory_gib: 32,
+            disk_gib: 300,
+        };
+        assert_eq!(machine.size, recommended);
+        assert_eq!(machine.recommended, recommended);
         assert_eq!(machine.minimum, SMALLEST);
         assert_eq!(machine.limits, host());
+    }
+
+    #[test]
+    fn the_recommended_size_rounds_to_whole_cpus_4_gib_of_memory_and_50_gib_of_disk() {
+        assert_eq!(rounded_share(16, MEMORY_STEP_GIB), 12);
+        assert_eq!(rounded_share(8, MEMORY_STEP_GIB), 4);
+        assert_eq!(rounded_share(495, DISK_STEP_GIB), 350);
+        assert_eq!(rounded_share(8, CPU_STEP), 6);
         assert_eq!(
-            suggested(MachineSize {
+            recommended(MachineSize {
                 cpus: 1,
                 memory_gib: 0,
                 disk_gib: 0

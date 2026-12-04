@@ -323,12 +323,14 @@ export type LocalCluster = {
 /** How big a Podman machine is: its CPUs, and its memory and disk in GiB. */
 export type MachineSize = { cpus: number; memory_gib: number; disk_gib: number };
 /** The Podman machine the local cluster runs on: its provider, null while there is none, whether it runs and is
- * rootful, its size or what a new one gets, and the least and most its sliders offer. */
+ * rootful, its size or what a new one gets, the size recommended for it (about 70% of this Mac, rounded), and the
+ * least and most its sliders offer. */
 export type PodmanMachine = {
   provider: string | null;
   running: boolean;
   rootful: boolean;
   size: MachineSize;
+  recommended: MachineSize;
   minimum: MachineSize;
   limits: MachineSize;
 };
@@ -785,9 +787,9 @@ export const api = {
   saveLocalClusterRuntime: (runtime: ClusterRuntime) => invoke<void>("save_local_cluster_runtime", { runtime }),
   /** The Podman machine the local cluster runs on. Fails while Podman or krunkit is missing. */
   podmanMachine: () => invoke<PodmanMachine>("podman_machine"),
-  /** Gives the local cluster a rootful libkrun machine of `size` that runs: creates one, resizes and restarts it, or
-   * replaces one on another provider, which only `replace` allows. */
-  sizePodmanMachine: (size: MachineSize, replace: boolean) => invoke<void>("size_podman_machine", { size, replace }),
+  /** Gives the local cluster a rootful libkrun machine of `size` that runs: creates one, or resizes and restarts it.
+   * `recreate` deletes the machine and its containers first, the only way to replace one on another provider. */
+  sizePodmanMachine: (size: MachineSize, recreate: boolean) => invoke<void>("size_podman_machine", { size, recreate }),
   /** What the computer of each chat on a Kubernetes workspace was given, by chat, read from the running pod. */
   computerResources: () => invoke<Record<string, ComputerResources>>("computer_resources"),
   /** Provisions a k3s cluster on the chosen runtime, registers it with a Debian desktop workspace and answers the workspace's

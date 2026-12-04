@@ -12,10 +12,10 @@ brew tap slp/krunkit && brew install krunkit
 Then, under **Settings > Compute**:
 
 1. Under **Local cluster runtime**, choose **Podman**. When Podman or krunkit is missing, the tab says so, with the command that installs it.
-2. Under **Podman machine**, size the machine with the CPU, memory and disk sliders and press **Create Podman machine**. A new machine starts at half this Mac's cores and memory. It runs rootful on `libkrun`, and the first one downloads its image, which takes a few minutes. A machine on another provider has no GPU - **Replace Podman machine** deletes it and its containers once you confirm.
+2. Under **Podman machine**, press **Create Podman machine**. The CPU, memory and disk sliders start at the recommended size, about 70% of this Mac's cores, memory and free disk, rounded, and each marks that point with **(recommended)**. It runs rootful on `libkrun`, and the first one downloads its image, which takes a few minutes. A machine on another provider has no GPU - **Replace Podman machine** deletes it and its containers once you confirm.
 3. Press the container button, **Provision local cluster**. While something is missing it stays disabled, and hovering it shows what. The cluster's row then reads `Kubernetes on Podman with GPU`, and the CLI restarts so the daemon runs the workspace.
 
-To resize the machine later, move its sliders and press **Apply and restart**. It restarts with the new size, and the local cluster's computers restart with it. A disk only grows. A stopped or rootless machine gets **Apply and start**, which also makes it rootful.
+To resize the machine later, move its sliders and press **Apply and restart**. A machine smaller than recommended starts its sliders at the recommended size, so the press alone grows it. It restarts with the new size, and the local cluster's computers restart with it. A disk only grows. A stopped or rootless machine gets **Apply and start**, which also makes it rootful. **Recreate Podman machine** deletes the machine and everything on it, the local cluster included, once you confirm, and creates it again at the sliders' size. Provision the cluster again afterwards.
 
 The choice is saved in `~/.infer/cluster_folders.yaml`, beside the cluster's folders. A cluster that already runs on the other runtime moves only when it is recreated, which deletes its machines and everything on them. The tab asks before it does that, the same way as for changed folders. A Mac that stays on Docker keeps its cluster as it is.
 
