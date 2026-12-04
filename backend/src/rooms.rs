@@ -1,4 +1,5 @@
 use crate::cli::daemon::{Binding, lock};
+use crate::error::blocking_string;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Mutex, mpsc};
@@ -32,19 +33,11 @@ fn rooms_of(frame: &Value) -> Option<Vec<Value>> {
     answer_of(frame, "rooms").map(|f| f["rooms"].as_array().cloned().unwrap_or_default())
 }
 
-async fn blocking<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T, String> + Send + 'static,
-) -> Result<T, String> {
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(|e| e.to_string())?
-}
-
 /// Every room of `rooms.yaml`, the default `public` room included, with each
 /// member's session, role and activity.
 #[tauri::command]
 pub(crate) async fn list_rooms(app: tauri::AppHandle) -> Result<Vec<Value>, String> {
-    blocking(move || {
+    blocking_string(move || {
         crate::cli::daemon::ask(
             || binding(&app),
             json!({ "type": "list_rooms" }),
@@ -63,7 +56,7 @@ pub(crate) async fn post_room(
     room: String,
     text: String,
 ) -> Result<Value, String> {
-    blocking(move || {
+    blocking_string(move || {
         crate::cli::daemon::ask(
             || binding(&app),
             json!({ "type": "post_room", "room": room, "text": text }),
@@ -82,7 +75,7 @@ pub(crate) async fn stop_room(
     room: String,
     member: Option<String>,
 ) -> Result<Value, String> {
-    blocking(move || {
+    blocking_string(move || {
         crate::cli::daemon::ask(
             || binding(&app),
             json!({ "type": "stop_room", "room": room, "member": member.unwrap_or_default() }),
@@ -104,7 +97,7 @@ pub(crate) async fn follow_room(
 ) -> Result<Value, String> {
     let handle = app.clone();
     let name = room.clone();
-    let (snapshot, sender) = blocking(move || {
+    let (snapshot, sender) = blocking_string(move || {
         crate::cli::thread::subscribe(
             &binding(&handle)?,
             json!({ "type": "follow_room", "room": name }),
