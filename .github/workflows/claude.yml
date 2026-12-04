@@ -82,7 +82,7 @@ jobs:
       issues: write
       id-token: write
       actions: read
-    uses: inference-gateway/.github/.github/workflows/claude.yml@main
+    uses: inference-gateway/.github/.github/workflows/claude.yml@v0.26.0
     with:
       language: "bun"
       extra-tools: "Bash(cargo:*),Bash(rustup:*),Bash(rustc:*)"
