@@ -192,6 +192,8 @@ commands.allow = [
     "workspace_capabilities",
     "local_cluster_status",
     "save_local_cluster_runtime",
+    "podman_machine",
+    "size_podman_machine",
     "computer_resources",
     "provision_local_cluster",
     "cluster_folders",

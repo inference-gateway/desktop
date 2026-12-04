@@ -7,6 +7,7 @@ import { api, type ClusterConfig, type ClusterRuntime, type LocalCluster } from 
 import { LOCAL_CLUSTER } from "@/lib/workspace-form";
 import { clusterConfigOf, clusterDraftOf, clusterProblem, EMPTY_CLUSTER, type ClusterDraft } from "@/lib/cluster-form";
 import { ClusterFolders } from "./ClusterFolders";
+import { PodmanMachineSettings } from "./PodmanMachineSettings";
 import {
   advanceOnEnter,
   FIELD_CLASS,
@@ -403,6 +404,7 @@ export function ComputeTab() {
           {local.runtime === "podman" && <Problem text={local.problem ?? ""} />}
         </section>
       )}
+      {local?.runtime === "podman" && <PodmanMachineSettings busy={provisioning} onChanged={reloadLocal} />}
       {local && (ready || local.pending) && supported && (
         <ClusterFolders
           busy={provisioning}

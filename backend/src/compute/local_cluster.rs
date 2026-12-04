@@ -201,6 +201,15 @@ pub(crate) fn recreate_pending(runtime: Runtime, binds: &[String]) -> bool {
     }
 }
 
+/// Starts the cluster's node again after `runtime` restarted, since nothing in
+/// a Podman machine restarts a container on its own.
+pub(crate) fn restart_node(runtime: Runtime) -> Result<(), String> {
+    if running_on(runtime) != Some(runtime) {
+        return Ok(());
+    }
+    run(runtime, &["start", CONTAINER]).map(drop)
+}
+
 fn remove_container(runtime: Runtime) -> Result<(), String> {
     run(runtime, &["rm", "--force", "--volumes", CONTAINER]).map(drop)
 }

@@ -1,5 +1,6 @@
 use crate::cli::workspace_config::GPU_RESOURCE;
 use crate::compute::local_cluster::Runtime;
+use crate::compute::podman_machine::LIBKRUN;
 use crate::compute::workspace_settings::{Prerequisite, prerequisite};
 
 const RENDER_DEVICE: &str = "/dev/dri/renderD128";
@@ -14,9 +15,7 @@ const PROBE_SECONDS: &str = "30";
 const TIMED_OUT: [i32; 2] = [124, 137];
 const INSTALL_PODMAN: &str = "brew install podman";
 const INSTALL_KRUNKIT: &str = "brew tap slp/krunkit && brew install krunkit";
-const CREATE_MACHINE: &str =
-    "CONTAINERS_MACHINE_PROVIDER=libkrun podman machine init --rootful --now";
-const LIBKRUN: &str = "libkrun";
+const MACHINE_PANEL: &str = "under Podman machine below";
 const GPU_NAME: &str = "GPU";
 const HUNG: &str = "The virtual GPU stopped answering, so an app that uses it hangs. Restart the VM: podman machine stop && podman machine start. Until then switch GPU off on the workspace";
 const ALLOCATABLE: &str = r"jsonpath={.items[*].status.allocatable.devic\.es/dri}";
@@ -113,39 +112,26 @@ fn setup_problem(setup: &PodmanSetup) -> Option<String> {
     }
     match setup.machine_type.as_deref() {
         None if setup.machines == 0 => Some(format!(
-            "Podman has no machine. Create one with the GPU: {CREATE_MACHINE}"
+            "Podman has no machine. Size one and create it {MACHINE_PANEL}"
         )),
-        None => Some("The Podman machine is not running. Start it: podman machine start".into()),
+        None => Some(format!(
+            "The Podman machine is not running. Start it {MACHINE_PANEL}"
+        )),
         Some(provider) if provider != LIBKRUN => Some(format!(
-            "The Podman machine runs on {provider}, which has no GPU. Replace it, which deletes its containers: podman machine rm --force && {CREATE_MACHINE}"
+            "The Podman machine runs on {provider}, which has no GPU. Replace it {MACHINE_PANEL}, which deletes its containers"
         )),
-        Some(_) if !setup.rootful => Some(
-            "The Podman machine is rootless, and k3s needs a rootful one. Switch it: podman machine stop && podman machine set --rootful && podman machine start"
-                .into(),
-        ),
+        Some(_) if !setup.rootful => Some(format!(
+            "The Podman machine is rootless, and k3s needs a rootful one. Apply its size {MACHINE_PANEL} to switch it"
+        )),
         Some(_) => None,
     }
-}
-
-/// The provider of the machine that runs and how many machines there are,
-/// from `podman machine list` printing a provider and `true` or `false` each.
-fn machines_of(listing: &str) -> (Option<String>, usize) {
-    let machines: Vec<(&str, &str)> = listing
-        .lines()
-        .filter_map(|line| line.trim().split_once('\t'))
-        .collect();
-    let running = machines
-        .iter()
-        .find(|(_, running)| *running == "true")
-        .map(|(provider, _)| (*provider).to_owned());
-    (running, machines.len())
 }
 
 fn podman(args: &[&str]) -> Result<String, String> {
     crate::compute::local_cluster::run(Runtime::Podman, args)
 }
 
-fn krunkit_installed() -> bool {
+pub(crate) fn krunkit_installed() -> bool {
     crate::env::command("krunkit")
         .env("PATH", crate::env::composed_path())
         .arg("--version")
@@ -153,16 +139,17 @@ fn krunkit_installed() -> bool {
         .is_ok()
 }
 
-/// Why this Mac cannot run a GPU cluster on Podman yet, with the command that
-/// fixes it.
+/// Why this Mac cannot run a GPU cluster on Podman yet, with what fixes it.
 pub(crate) fn podman_problem() -> Option<String> {
-    let listing = podman(&["machine", "list", "--format", "{{.VMType}}\t{{.Running}}"]);
-    let (machine_type, machines) = machines_of(listing.as_deref().unwrap_or_default());
+    let machines = crate::compute::podman_machine::listed().unwrap_or_default();
     setup_problem(&PodmanSetup {
         podman: podman(&["--version"]).is_ok(),
         krunkit: krunkit_installed(),
-        machines,
-        machine_type,
+        machines: machines.len(),
+        machine_type: machines
+            .into_iter()
+            .find(|machine| machine.running)
+            .map(|machine| machine.provider),
         rootful: podman(&["info", "--format", "{{.Host.Security.Rootless}}"])
             .is_ok_and(|rootless| rootless.trim() == "false"),
     })
@@ -287,12 +274,12 @@ mod tests {
             machine_type: None,
             ..ready()
         };
-        assert!(problem(no_machine).contains(CREATE_MACHINE));
+        assert!(problem(no_machine).contains("create it under Podman machine"));
         let stopped = PodmanSetup {
             machine_type: None,
             ..ready()
         };
-        assert!(problem(stopped).contains("podman machine start"));
+        assert!(problem(stopped).contains("Start it under Podman machine"));
         let applehv = PodmanSetup {
             machine_type: Some("applehv".into()),
             ..ready()
@@ -302,17 +289,7 @@ mod tests {
             rootful: false,
             ..ready()
         };
-        assert!(problem(rootless).contains("podman machine set --rootful"));
-    }
-
-    #[test]
-    fn the_running_machine_gives_the_provider() {
-        assert_eq!(
-            machines_of("applehv\tfalse\nlibkrun\ttrue\n"),
-            (Some("libkrun".into()), 2)
-        );
-        assert_eq!(machines_of("libkrun\tfalse\n"), (None, 1));
-        assert_eq!(machines_of(""), (None, 0));
+        assert!(problem(rootless).contains("rootless"));
     }
 
     #[test]

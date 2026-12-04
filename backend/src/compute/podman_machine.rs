@@ -1,0 +1,391 @@
+use crate::compute::local_cluster::{self, Runtime};
+use serde::{Deserialize, Serialize};
+use std::num::NonZeroUsize;
+
+/// The only Podman machine provider that hands its machine this Mac's GPU.
+pub(crate) const LIBKRUN: &str = "libkrun";
+const BYTES_PER_GIB: u64 = 1 << 30;
+const KIB_PER_GIB: u64 = 1 << 20;
+const MIB_PER_GIB: u64 = 1 << 10;
+const DEFAULT_DISK_GIB: u64 = 100;
+const SMALLEST: MachineSize = MachineSize {
+    cpus: 1,
+    memory_gib: 2,
+    disk_gib: 20,
+};
+const MOCK_SIZE: MachineSize = MachineSize {
+    cpus: 4,
+    memory_gib: 8,
+    disk_gib: DEFAULT_DISK_GIB,
+};
+const MOCK_HOST: MachineSize = MachineSize {
+    cpus: 8,
+    memory_gib: 16,
+    disk_gib: 500,
+};
+const REPLACE_REFUSED: &str = "The Podman machine runs on another provider than libkrun. Replacing it deletes it and all its containers, so confirm that first";
+
+/// A Podman machine as `podman machine list --format json` prints it, its
+/// memory and disk in bytes.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub(crate) struct Listed {
+    name: String,
+    pub(crate) running: bool,
+    #[serde(rename = "VMType")]
+    pub(crate) provider: String,
+    #[serde(rename = "CPUs")]
+    cpus: usize,
+    memory: String,
+    disk_size: String,
+}
+
+impl Listed {
+    fn size(&self) -> MachineSize {
+        MachineSize {
+            cpus: self.cpus,
+            memory_gib: gib(&self.memory),
+            disk_gib: gib(&self.disk_size),
+        }
+    }
+}
+
+/// How big a Podman machine is: its CPUs, and its memory and disk in GiB.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub(crate) struct MachineSize {
+    cpus: usize,
+    memory_gib: u64,
+    disk_gib: u64,
+}
+
+impl MachineSize {
+    fn at_least(self, other: MachineSize) -> MachineSize {
+        MachineSize {
+            cpus: self.cpus.max(other.cpus),
+            memory_gib: self.memory_gib.max(other.memory_gib),
+            disk_gib: self.disk_gib.max(other.disk_gib),
+        }
+    }
+}
+
+/// The Podman machine the local cluster runs on, as the Compute tab sizes it:
+/// its provider, None while there is none, whether it runs and is rootful, its
+/// size or what a new one gets, and the least and most its sliders offer. A
+/// machine's disk only grows, so its own size is the least there.
+#[derive(Debug, PartialEq, Serialize)]
+pub(crate) struct PodmanMachine {
+    provider: Option<String>,
+    running: bool,
+    rootful: bool,
+    size: MachineSize,
+    minimum: MachineSize,
+    limits: MachineSize,
+}
+
+fn gib(bytes: &str) -> u64 {
+    bytes
+        .trim()
+        .parse::<u64>()
+        .map_or(0, |bytes| bytes / BYTES_PER_GIB)
+}
+
+fn podman(args: &[&str]) -> Result<String, String> {
+    local_cluster::run(Runtime::Podman, args)
+}
+
+fn podman_owned(args: &[String]) -> Result<String, String> {
+    podman(&args.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+fn parse_listing(json: &str) -> Result<Vec<Listed>, String> {
+    serde_json::from_str::<Option<Vec<Listed>>>(json.trim())
+        .map(Option::unwrap_or_default)
+        .map_err(|e| format!("podman machine list printed what is not a machine list: {e}"))
+}
+
+/// Every Podman machine on this Mac.
+pub(crate) fn listed() -> Result<Vec<Listed>, String> {
+    parse_listing(&podman(&["machine", "list", "--format", "json"])?)
+}
+
+/// The machine the local cluster runs on: the one that runs, else the first.
+fn chosen(machines: Vec<Listed>) -> Option<Listed> {
+    let running = machines.iter().position(|machine| machine.running);
+    machines.into_iter().nth(running.unwrap_or(0))
+}
+
+fn rootful(name: &str) -> bool {
+    podman(&["machine", "inspect", "--format", "{{.Rootful}}", name])
+        .is_ok_and(|rootful| rootful.trim() == "true")
+}
+
+fn host_memory_gib() -> u64 {
+    crate::env::command("sysctl")
+        .args(["-n", "hw.memsize"])
+        .output()
+        .map_or(0, |output| gib(&String::from_utf8_lossy(&output.stdout)))
+}
+
+/// The KiB `df -k -P` reports available on its one volume.
+fn available_kib(df: &str) -> Option<u64> {
+    df.lines().nth(1)?.split_whitespace().nth(3)?.parse().ok()
+}
+
+fn free_disk_gib() -> u64 {
+    crate::env::command("df")
+        .args(["-k", "-P"])
+        .arg(crate::env::home_dir())
+        .output()
+        .ok()
+        .and_then(|output| available_kib(&String::from_utf8_lossy(&output.stdout)))
+        .map_or(0, |kib| kib / KIB_PER_GIB)
+}
+
+/// The most this Mac can give a machine: its cores and memory, and the disk
+/// free on the home volume, where Podman keeps the machine's disk.
+fn host_limits() -> MachineSize {
+    MachineSize {
+        cpus: std::thread::available_parallelism().map_or(1, NonZeroUsize::get),
+        memory_gib: host_memory_gib(),
+        disk_gib: free_disk_gib(),
+    }
+}
+
+/// What a new machine gets: half this Mac's cores and memory, as Docker
+/// Desktop gives its VM, and Podman's own default disk.
+fn suggested(limits: MachineSize) -> MachineSize {
+    MachineSize {
+        cpus: limits.cpus / 2,
+        memory_gib: limits.memory_gib / 2,
+        disk_gib: DEFAULT_DISK_GIB.min(limits.disk_gib),
+    }
+    .at_least(SMALLEST)
+}
+
+fn machine_of(machine: Option<Listed>, host: MachineSize) -> PodmanMachine {
+    let Some(machine) = machine else {
+        return PodmanMachine {
+            provider: None,
+            running: false,
+            rootful: false,
+            size: suggested(host),
+            minimum: SMALLEST,
+            limits: host.at_least(SMALLEST),
+        };
+    };
+    let size = machine.size();
+    let on_libkrun = machine.provider == LIBKRUN;
+    PodmanMachine {
+        rootful: rootful(&machine.name),
+        running: machine.running,
+        size,
+        minimum: if on_libkrun {
+            MachineSize {
+                disk_gib: size.disk_gib,
+                ..SMALLEST
+            }
+        } else {
+            SMALLEST
+        },
+        limits: host.at_least(size),
+        provider: Some(machine.provider),
+    }
+}
+
+fn mock_machine() -> PodmanMachine {
+    PodmanMachine {
+        provider: Some(LIBKRUN.into()),
+        running: true,
+        rootful: true,
+        size: MOCK_SIZE,
+        minimum: MachineSize {
+            disk_gib: MOCK_SIZE.disk_gib,
+            ..SMALLEST
+        },
+        limits: MOCK_HOST,
+    }
+}
+
+fn machine_now() -> Result<PodmanMachine, String> {
+    if crate::env::mock_mode() {
+        return Ok(mock_machine());
+    }
+    if !crate::compute::cluster_gpu::krunkit_installed() {
+        return Err("krunkit is not installed".into());
+    }
+    Ok(machine_of(chosen(listed()?), host_limits()))
+}
+
+fn size_args(size: MachineSize) -> [String; 4] {
+    [
+        "--cpus".into(),
+        size.cpus.to_string(),
+        "--memory".into(),
+        (size.memory_gib * MIB_PER_GIB).to_string(),
+    ]
+}
+
+fn init_args(size: MachineSize) -> Vec<String> {
+    let mut args: Vec<String> = [
+        "machine",
+        "init",
+        "--provider",
+        LIBKRUN,
+        "--rootful",
+        "--now",
+    ]
+    .map(String::from)
+    .to_vec();
+    args.extend(size_args(size));
+    args.extend(["--disk-size".into(), size.disk_gib.to_string()]);
+    args
+}
+
+/// `podman machine set` for `name` at `size`. It only grows a disk, so the
+/// disk is left out unless it grows.
+fn set_args(name: &str, current: MachineSize, size: MachineSize) -> Vec<String> {
+    let mut args: Vec<String> = ["machine", "set", "--rootful"].map(String::from).to_vec();
+    args.extend(size_args(size));
+    if size.disk_gib > current.disk_gib {
+        args.extend(["--disk-size".into(), size.disk_gib.to_string()]);
+    }
+    args.push(name.into());
+    args
+}
+
+fn resize(machine: &Listed, size: MachineSize) -> Result<(), String> {
+    if machine.running {
+        podman(&["machine", "stop", &machine.name])?;
+    }
+    podman_owned(&set_args(&machine.name, machine.size(), size))?;
+    podman(&["machine", "start", &machine.name])?;
+    local_cluster::restart_node(Runtime::Podman)
+}
+
+/// Gives the local cluster a rootful libkrun machine of `size` that runs. One
+/// on another provider is replaced only when `replace` says so, because that
+/// deletes it and its containers, and resizing a machine restarts it.
+fn size_machine(size: MachineSize, replace: bool) -> Result<(), String> {
+    if crate::env::mock_mode() {
+        return Ok(());
+    }
+    match chosen(listed()?) {
+        None => podman_owned(&init_args(size)).map(drop),
+        Some(machine) if machine.provider != LIBKRUN => {
+            if !replace {
+                return Err(REPLACE_REFUSED.into());
+            }
+            podman(&["machine", "rm", "--force", &machine.name])?;
+            podman_owned(&init_args(size)).map(drop)
+        }
+        Some(machine) => resize(&machine, size),
+    }
+}
+
+/// The Podman machine the local cluster runs on, its size and the most this
+/// Mac can give it. Fails while Podman or krunkit is missing.
+#[tauri::command]
+pub(crate) async fn podman_machine() -> Result<PodmanMachine, String> {
+    tokio::task::spawn_blocking(machine_now)
+        .await
+        .map_err(|e| format!("reading the Podman machine stopped: {e}"))?
+}
+
+/// Creates, replaces or resizes the Podman machine the local cluster runs on.
+/// Creating one downloads its image, so it takes minutes.
+#[tauri::command]
+pub(crate) async fn size_podman_machine(size: MachineSize, replace: bool) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || size_machine(size, replace))
+        .await
+        .map_err(|e| format!("sizing the Podman machine stopped: {e}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LISTING: &str = r#"[
+        {"Name": "old", "Running": false, "VMType": "applehv", "CPUs": 2, "Memory": "2147483648", "DiskSize": "107374182400"},
+        {"Name": "podman-machine-default", "Running": true, "VMType": "libkrun", "CPUs": 7, "Memory": "8589934592", "DiskSize": "107374182400"}
+    ]"#;
+
+    fn host() -> MachineSize {
+        MachineSize {
+            cpus: 14,
+            memory_gib: 48,
+            disk_gib: 400,
+        }
+    }
+
+    #[test]
+    fn the_running_machine_is_chosen_with_its_size_in_gib() {
+        let machine = chosen(parse_listing(LISTING).unwrap()).unwrap();
+        assert_eq!(machine.provider, LIBKRUN);
+        assert_eq!(
+            machine.size(),
+            MachineSize {
+                cpus: 7,
+                memory_gib: 8,
+                disk_gib: 100
+            }
+        );
+        assert!(chosen(parse_listing("[]").unwrap()).is_none());
+        assert!(chosen(parse_listing("null").unwrap()).is_none());
+    }
+
+    #[test]
+    fn a_new_machine_gets_half_the_mac_and_podmans_default_disk() {
+        let machine = machine_of(None, host());
+        assert_eq!(machine.provider, None);
+        assert_eq!(
+            machine.size,
+            MachineSize {
+                cpus: 7,
+                memory_gib: 24,
+                disk_gib: DEFAULT_DISK_GIB
+            }
+        );
+        assert_eq!(machine.minimum, SMALLEST);
+        assert_eq!(machine.limits, host());
+        assert_eq!(
+            suggested(MachineSize {
+                cpus: 1,
+                memory_gib: 0,
+                disk_gib: 0
+            }),
+            SMALLEST
+        );
+    }
+
+    #[test]
+    fn a_new_machine_is_a_rootful_libkrun_one_that_starts() {
+        let args = init_args(MOCK_SIZE).join(" ");
+        assert_eq!(
+            args,
+            "machine init --provider libkrun --rootful --now --cpus 4 --memory 8192 --disk-size 100"
+        );
+    }
+
+    #[test]
+    fn resizing_turns_rootful_and_only_grows_the_disk() {
+        let bigger = MachineSize {
+            disk_gib: 200,
+            ..MOCK_SIZE
+        };
+        assert_eq!(
+            set_args("m", MOCK_SIZE, bigger).join(" "),
+            "machine set --rootful --cpus 4 --memory 8192 --disk-size 200 m"
+        );
+        assert_eq!(
+            set_args("m", bigger, MOCK_SIZE).join(" "),
+            "machine set --rootful --cpus 4 --memory 8192 m"
+        );
+    }
+
+    #[test]
+    fn the_free_disk_is_read_from_df() {
+        let df = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk3s5 1948455240 12 520093696 3% /System/Volumes/Data\n";
+        assert_eq!(available_kib(df), Some(520_093_696));
+        assert_eq!(available_kib(""), None);
+    }
+}
