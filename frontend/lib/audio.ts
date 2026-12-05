@@ -25,7 +25,7 @@ export function downsample(samples: Float32Array, from: number, to: number): Flo
   return out;
 }
 
-export function computePeaks(samples: Float32Array, bars: number): number[] {
+export function barLevels(samples: Float32Array, bars: number): number[] {
   if (samples.length === 0 || bars <= 0) return Array(Math.max(bars, 0)).fill(0);
   const bucket = Math.max(1, Math.floor(samples.length / bars));
   const peaks: number[] = [];
