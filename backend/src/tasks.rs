@@ -117,6 +117,15 @@ fn latest_action_version() -> Option<String> {
     .filter(|s| !s.is_empty())
 }
 
+/// The default branch of `repo`, as GitHub reports it.
+fn default_branch(repo: &str) -> Result<String> {
+    Ok(
+        gh_output(&["api", &format!("repos/{repo}"), "--jq", ".default_branch"])?
+            .trim()
+            .to_string(),
+    )
+}
+
 /// Decoded content of the installed workflow file on `git_ref`.
 fn workflow_content(repo: &str, git_ref: &str) -> Result<String> {
     use base64::Engine as _;
@@ -167,9 +176,7 @@ pub(crate) async fn github_check_workflow(repo: String) -> Result<WorkflowStatus
     blocking(move || {
         let mut status = workflow_status(&repo, None)?;
         if status.installed {
-            let base = gh_output(&["api", &format!("repos/{repo}"), "--jq", ".default_branch"])?
-                .trim()
-                .to_string();
+            let base = default_branch(&repo)?;
             status.version = workflow_content(&repo, &base)
                 .ok()
                 .as_deref()
@@ -186,9 +193,7 @@ pub(crate) async fn github_check_workflow(repo: String) -> Result<WorkflowStatus
 /// time so a stale branch never poisons the flow.
 fn open_workflow_pr(repo: &str, yaml: &str, message: &str, body: &str) -> Result<String> {
     use base64::Engine as _;
-    let base = gh_output(&["api", &format!("repos/{repo}"), "--jq", ".default_branch"])?
-        .trim()
-        .to_string();
+    let base = default_branch(repo)?;
     let sha = gh_output(&[
         "api",
         &format!("repos/{repo}/git/ref/heads/{base}"),
@@ -323,9 +328,7 @@ pub(crate) async fn github_install_workflow(
 pub(crate) async fn github_bump_workflow(repo: String) -> Result<String> {
     ensure_valid_repo(&repo)?;
     blocking(move || {
-        let base = gh_output(&["api", &format!("repos/{repo}"), "--jq", ".default_branch"])?
-            .trim()
-            .to_string();
+        let base = default_branch(&repo)?;
         let content = workflow_content(&repo, &base)?;
         let current = action_version(&content)
             .ok_or("no inference-gateway/infer-action pin found in the workflow")?;
