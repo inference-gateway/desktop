@@ -1,6 +1,6 @@
 FROM ubuntu:24.04
 
-ARG TAURI_DRIVER_VERSION=2.1.0
+ARG TAURI_DRIVER_VERSION=2.2.0
 
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
