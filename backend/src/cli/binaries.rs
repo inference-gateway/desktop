@@ -164,16 +164,18 @@ mod tests {
     fn parse_status_reads_each_state() {
         let stdout = "\
 ffmpeg       stale    /home/u/.infer/bin/tools/ffmpeg
-whisper-cli  current  /home/u/.infer/bin/tools/whisper-cli
 llama-tts    missing  /home/u/.infer/bin/tools/llama-tts
 ";
         assert_eq!(
             parse_status(stdout),
             vec![
                 ("ffmpeg".into(), BinaryState::Stale),
-                ("whisper-cli".into(), BinaryState::Current),
                 ("llama-tts".into(), BinaryState::Missing),
             ]
+        );
+        assert_eq!(
+            parse_status("ffmpeg       current  /home/u/.infer/bin/tools/ffmpeg\n"),
+            vec![("ffmpeg".into(), BinaryState::Current)]
         );
     }
 
