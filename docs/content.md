@@ -9,7 +9,7 @@ Open **Settings > Projects**, find the project card and pick **Content** in the 
 - **Text to speech** enabled - live under Settings > [Voice samples](voice.md).
 - **A vision model** under Settings > General - the agent uses it to describe what each frame of your recording shows (the CLI's `ImageDecode` tool).
 
-Saving the switch installs what the skill needs on this computer, into `~/.infer`: the bundled `video-editing` skill, `ffmpeg` and `whisper-cli` in `~/.infer/bin/tools`, and the tiny whisper transcription model. Nothing is downloaded again on the next project.
+Saving the switch installs what the skill needs on this computer, into `~/.infer`: the bundled `video-editing` skill and `ffmpeg` in `~/.infer/bin/tools`. The agent transcribes recordings with the `Transcribe` tool, which the gateway serves. Nothing is downloaded again on the next project.
 
 ## The timeline
 

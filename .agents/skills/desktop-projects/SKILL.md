@@ -102,8 +102,8 @@ the `Computer` tool (target `app:Inference Gateway Desktop`):
 
 - **code** (default): a git checkout. The desktop reads `AGENTS.md` (falling back to `CLAUDE.md`) from the
   project directory as project context and shows git status in the sidebar.
-- **content**: a media folder. Switching a project to content in Settings > Projects installs `ffmpeg`,
-  `whisper-cli`, the whisper model and the `video-editing` skill, and the desktop renders any
+- **content**: a media folder. Switching a project to content in Settings > Projects installs `ffmpeg`
+  and the `video-editing` skill, and the desktop renders any
   `<stem>.timeline.json` in the directory as an editable timeline.
 
 Setting `types[name]` to `"content"` in the file marks the project. The tool install runs the next time the

@@ -1,9 +1,8 @@
-use crate::cli::binaries::{self, owned_bin};
+use crate::cli::binaries::{self, find_on_path, owned_bin};
 use crate::download::ProgressEvent;
 use crate::error::blocking_string;
 use crate::projects::attachments::require_dropped;
 use crate::projects::{ProjectFile, list_local_files, project_dir};
-use crate::stt::{ensure_whisper_model, find_on_path};
 use notify::{RecursiveMode, Watcher};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -205,8 +204,8 @@ fn video_ffmpeg() -> Result<PathBuf, String> {
 }
 
 /// Install everything the video-editing skill needs so the agent finds the
-/// tools ready in ~/.infer/bin/tools: ffmpeg, whisper-cli and the whisper model.
-/// Called when a project is switched to the content type.
+/// tools ready: the bundled skills and ffmpeg in ~/.infer/bin/tools. The
+/// gateway transcribes. Called when a project is switched to the content type.
 #[tauri::command]
 pub(crate) async fn prepare_content_tools(on_event: Channel<ProgressEvent>) -> Result<(), String> {
     if crate::env::mock_mode() {
@@ -216,11 +215,8 @@ pub(crate) async fn prepare_content_tools(on_event: Channel<ProgressEvent>) -> R
     tokio::task::spawn_blocking(move || {
         let _ = on_event.send(ProgressEvent::Checking);
         crate::skills::install_bundled_skills();
-        binaries::ensure(&["ffmpeg", "whisper-cli"], &on_event)?;
+        binaries::ensure(&["ffmpeg"], &on_event)?;
         video_ffmpeg()?;
-        ensure_whisper_model(|received, total| {
-            let _ = on_event.send(ProgressEvent::Downloading { received, total });
-        })?;
         let _ = on_event.send(ProgressEvent::Ready);
         Ok(())
     })

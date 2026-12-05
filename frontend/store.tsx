@@ -1243,8 +1243,8 @@ function useDesktopStore() {
     [moveConversationStore, refuseRunningMove],
   );
 
-  /** Content projects need ffmpeg, whisper-cli and the whisper model in
-   * ~/.infer/bin/tools so the agent never has to fetch tools itself. */
+  /** Content projects need ffmpeg in ~/.infer/bin/tools so the agent never
+   * has to fetch tools itself. The gateway transcribes. */
   const prepareContentTools = useCallback(async () => {
     const ch = new Channel<ProgressEvent>();
     ch.onmessage = (e) => {
@@ -1254,13 +1254,6 @@ function useDesktopStore() {
           break;
         case "Installing":
           setStatus("Installing tools...");
-          break;
-        case "Downloading":
-          setStatus(
-            e.total > 0
-              ? `Downloading voice model... ${Math.round((e.received / e.total) * 100)}%`
-              : "Downloading voice model...",
-          );
           break;
         case "Ready":
           setStatus("Video tools ready");

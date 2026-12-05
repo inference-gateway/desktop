@@ -745,6 +745,7 @@ pub(crate) fn merge_config(existing: Option<&str>, cfg: &DesktopConfig) -> Resul
 
     set_speech_section(map, cfg);
     set_section(map, "text_to_video", video_settings(cfg));
+    set_section(map, "transcribe", vec![("enabled", true.into())]);
 
     let chat = map
         .entry("chat".into())

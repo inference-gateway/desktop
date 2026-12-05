@@ -1,6 +1,6 @@
 ---
 name: video-editing
-description: Add the user's own cloned voice to a screen recording - probe the video and pull scene keyframes with ffmpeg, describe them with ImageDecode (or write down what the user says in the recording with whisper-cli and clean it up), write a <stem>.timeline.json plan, and make the audio for each clip with TextToSpeech (voice_sample cloning) - and place animated cards (title, lower third, callout, step, chart) rendered with HyperFrames on the timeline's overlay track - and lip-synced talking clips of the user's avatar rendered with TextToVideo. The desktop renders the export. The agent never muxes. Use when the user asks to add a voiceover, add their voice, explain a video, redo the voice on a recording, redo clips of an existing timeline, cut, split or trim video or audio clips on the timeline, add captions or subtitles to a video, add a card, title or overlay to a video, or add a talking avatar, presenter or talking head.
+description: Add the user's own cloned voice to a screen recording - probe the video and pull scene keyframes with ffmpeg, describe them with ImageDecode (or write down what the user says in the recording with Transcribe and clean it up), write a <stem>.timeline.json plan, and make the audio for each clip with TextToSpeech (voice_sample cloning) - and place animated cards (title, lower third, callout, step, chart) rendered with HyperFrames on the timeline's overlay track - and lip-synced talking clips of the user's avatar rendered with TextToVideo. The desktop renders the export. The agent never muxes. Use when the user asks to add a voiceover, add their voice, explain a video, redo the voice on a recording, redo clips of an existing timeline, cut, split or trim video or audio clips on the timeline, add captions or subtitles to a video, add a card, title or overlay to a video, or add a talking avatar, presenter or talking head.
 license: Apache-2.0
 ---
 
@@ -16,10 +16,10 @@ always read it first if it exists, always write it back after every step that ch
 
 ## Tools you may use
 
-Only these, nothing else: `Bash` for `ffmpeg`, `whisper-cli`, `cp`, `mkdir`, `ls`, `grep` and `rm` (scratch
+Only these, nothing else: `Bash` for `ffmpeg`, `cp`, `mkdir`, `ls`, `grep` and `rm` (scratch
 files only) inside the working directory, plus `node --version` and `npx hyperframes render` for cards,
-`Read` and `Write` for the timeline JSON and card HTML, `ImageDecode`, `TextToSpeech`, `TextToVideo`
-for avatar clips and `AskUserQuestion` to pick the voice sample and the avatar. Do not
+`Read` and `Write` for the timeline JSON and card HTML, `ImageDecode`, `Transcribe`, `TextToSpeech`,
+`TextToVideo` for avatar clips and `AskUserQuestion` to pick the voice sample and the avatar. Do not
 use `WebFetch`, `WebSearch`, `find`, package managers, or any other binary, and do not look for
 this skill, other skills or tools on disk: everything you need is listed below at fixed paths.
 
@@ -32,9 +32,8 @@ under `~/.infer`. The only place you write is the working directory.
 - `ffmpeg` on `PATH` (the desktop's own copy lives in `~/.infer/bin/tools/ffmpeg`). There is no `ffprobe`, so
   probe with `ffmpeg -hide_banner -i <file> 2>&1 | grep -E 'Duration|Stream'` (bare `ffmpeg -i` always
   exits 1 for lack of an output file - the `grep` exits 0 when the file was read).
-- `~/.infer/bin/tools/whisper-cli` with the model `~/.infer/models/whisper/ggml-tiny.bin` (for
-  `source_audio: transcribe` and for caption word timing). Use a larger model only if one already
-  exists in that directory.
+- The `Transcribe` tool (for `source_audio: transcribe` and for caption word timing). The gateway
+  transcribes - there is no transcription binary or model to look for.
 - An ffmpeg that can mix audio and encode H.264: `ffmpeg -hide_banner -encoders | grep -c ' libx264 '`
   prints `1`. Without it the desktop's Export fails, and the user needs a full ffmpeg
   (`brew install ffmpeg`). Captions no longer need libass - the desktop draws them itself.
@@ -263,12 +262,12 @@ Never choose the voice silently: it is the one thing only the user can judge.
 When `source_audio` is `transcribe`, or it is unset and the probe showed an `Audio:` stream:
 
 1. Extract: `ffmpeg -y -i <video> -vn -ac 1 -ar 16000 tmp/audio.wav`.
-2. Transcribe with timestamps: `~/.infer/bin/tools/whisper-cli -m ~/.infer/models/whisper/ggml-tiny.bin -f tmp/audio.wav -oj -of tmp/transcript`
-   writes `tmp/transcript.json` with `transcription[].timestamps` / `offsets` (ms) and `text`. Use the
-   largest ggml model present. If the transcript is empty or only noise, fall back to `mute` and
-   say so. Do not try to boost, filter or split the audio and transcribe again.
-3. Segments: merge transcript lines into clips of one thought each (roughly 4-12 s), `start`/`end`
-   from the offsets. Rewrite every clip's text into clean, simple spoken text: drop filler words, false
+2. Transcribe with timestamps: `Transcribe` with `audio: tmp/audio.wav` and
+   `output_path: tmp/transcript.json` writes `segments[]` with `start`/`end` (seconds) and `text`.
+   If the text is empty, fall back to `mute` and say so. Do not try to boost, filter or split the
+   audio and transcribe again.
+3. Segments: merge transcript segments into clips of one thought each (roughly 4-12 s), `start`/`end`
+   from the segments. Rewrite every clip's text into clean, simple spoken text: drop filler words, false
    starts and repetitions, fix grammar, keep the meaning, the order and the timing budget
    (2.5 words per second). Do not add facts the user did not say.
 4. Voice sample: when Picking the voice landed on the recording, cut the cleanest 15-25 s stretch
@@ -314,7 +313,7 @@ onto the frame and also writes a sidecar `.srt`.
    audio step. With neither, there is nothing to caption: say so instead of inventing lines.
 2. **Chunk.** One caption per breath: about 5 s, at most ~12 words and two lines. Break at sentence
    ends and pauses, never mid-word and never mid-number. `start`/`end` come from the spoken clip or
-   the transcript offsets. A long spoken clip splits into several captions inside its own range.
+   the transcript segments. A long spoken clip splits into several captions inside its own range.
    Drop filler and trailing punctuation clutter, keep the words the user says.
 3. **Style.** `classic` (a broadcast subtitle: white on a translucent box), `bold` (the short-form
    punch line: huge uppercase yellow with a thick outline), `highlight` (each word turns green as it
@@ -323,10 +322,10 @@ onto the frame and also writes a sidecar `.srt`.
    `center` or `top`. Leave `x`/`y` alone, the user sets them by dragging the captions on the
    preview and they win over `position`.
 4. **Words.** `highlight` and `karaoke` need per-word timing. The other two ignore it. Only for
-   those two, run a second pass for word-level splits over the wav the text came from - `tmp/audio.wav`
-   for a transcript, `media/<stem>-<id>.wav` for a synthesized clip:
-   `~/.infer/bin/tools/whisper-cli -m <model> -f <wav> -ml 1 -oj -of tmp/words-<id>`. Write `words` as
-   absolute seconds on the timeline (`{ "text", "start", "end" }`, offset by the clip's `start` when
+   those two, time the words of the wav the text came from - `tmp/audio.wav` for a transcript,
+   `media/<stem>-<id>.wav` for a synthesized clip - with `Transcribe` and `words: true`,
+   `output_path: tmp/words-<id>.json`, which lists `words[]` with `word`, `start` and `end` in
+   seconds. Write `words` as absolute seconds on the timeline (`{ "text", "start", "end" }`, offset by the clip's `start` when
    the wav is a single clip), inside each caption's own range. Without `words` both presets fall
    back to the whole line, so skipping the pass is safe but loses the effect.
 5. **Stop.** Write the JSON and stop, as in step 6 of Steps. The user reviews the captions on the

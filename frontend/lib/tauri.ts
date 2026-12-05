@@ -152,7 +152,6 @@ export type UpdateInfo = {
    * Absent in cached updates from before this became a field. */
   versions?: string[];
 };
-export type SttStatus = { binary: boolean; model: boolean; downloadable: boolean; hint: string };
 export type VoiceSample = { name: string; path: string };
 export type Avatar = { name: string; images: string[] };
 export type HubModel = { id: string; downloads: number; likes: number; pipeline_tag: string };
@@ -668,8 +667,6 @@ export const api = {
   checkUpdates: () => invoke<UpdateInfo[]>("check_updates"),
   installDesktopUpdate: (onEvent: Channel<ProgressEvent>, tag: string | null = null) =>
     invoke<void>("install_desktop_update", { onEvent, tag }),
-  sttStatus: () => invoke<SttStatus>("stt_status"),
-  prepareStt: (onEvent: Channel<ProgressEvent>) => invoke<void>("prepare_stt", { onEvent }),
   transcribeAudio: (wav: number[]) => invoke<string>("transcribe_audio", { wav }),
   listVoiceSamples: () => invoke<VoiceSample[]>("list_voice_samples"),
   addVoiceSample: () => invoke<VoiceSample | null>("add_voice_sample"),

@@ -58,7 +58,7 @@ Arrow keys recall history: ArrowUp brings back your previous prompts, ArrowDown 
 
 Snippets are the chips under the composer: each inserts a prepared prompt, such as the default _Init AGENTS.md_ or _Work on issue_. You edit their labels and prompts under **Settings > Snippets**, and reset one or all of them to the defaults there.
 
-**Voice input** is the mic button in the composer. It records your microphone, shows the words as it hears them, and puts the transcript in the composer when you stop. It is disabled while the agent is running, when the microphone permission is missing, or when the whisper binary or model is missing.
+**Voice input** is the mic button in the composer. It records your microphone, shows the words as it hears them, and puts the transcript in the composer when you stop. The gateway transcribes it with its local whisper model (`local/whisper-tiny`), so nothing leaves the computer. It is disabled while the agent is running or when the microphone permission is missing. Right after the gateway first starts, it may still be downloading the model - the composer says so, and the next try works.
 
 Queued prompts: while a turn runs, the send button has turned into **Stop** (Esc cancels the run), and a prompt you send is queued rather than delivered - it shows as a `Queued:` line above the composer with a **Discard queued prompt** button, and is sent when the running turn ends.
 
