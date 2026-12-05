@@ -89,10 +89,9 @@ fn binding_in(home: &Path) -> Result<Binding, String> {
 }
 
 fn merge_binding(existing: Option<&str>, port: u16, token: &str) -> Result<String, String> {
-    let mut yaml = crate::cli::config::config_mapping(existing);
-    let map = yaml.as_mapping_mut().ok_or("yaml root is not a mapping")?;
+    let mut map = crate::cli::config::config_mapping(existing);
     crate::cli::config::set_section(
-        map,
+        &mut map,
         "binding",
         vec![
             ("enabled", true.into()),
@@ -100,7 +99,7 @@ fn merge_binding(existing: Option<&str>, port: u16, token: &str) -> Result<Strin
             ("token", token.into()),
         ],
     );
-    serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+    crate::cli::config::yaml_text(&map)
 }
 
 /// One request to the daemon and its parsed answer. In mock mode the requests
@@ -247,8 +246,7 @@ pub(crate) fn read_settings() -> Settings {
 /// Flip `enabled`, and on enable also force `backend: extension` and seed a
 /// token if none is set. Every other key the CLI owns is preserved.
 fn merge_enabled(existing: Option<&str>, enabled: bool, seed: &str) -> Result<String, String> {
-    let mut yaml = crate::cli::config::config_mapping(existing);
-    let map = yaml.as_mapping_mut().ok_or("yaml root is not a mapping")?;
+    let mut map = crate::cli::config::config_mapping(existing);
     map.insert("enabled".into(), enabled.into());
     if enabled {
         map.insert("backend".into(), "extension".into());
@@ -258,10 +256,10 @@ fn merge_enabled(existing: Option<&str>, enabled: bool, seed: &str) -> Result<St
             .and_then(serde_norway::Value::as_str)
             .is_some_and(|t| !t.is_empty());
         if !has_token {
-            crate::cli::config::set_section(map, "extension", vec![("token", seed.into())]);
+            crate::cli::config::set_section(&mut map, "extension", vec![("token", seed.into())]);
         }
     }
-    serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+    crate::cli::config::yaml_text(&map)
 }
 
 fn write_enabled(path: &Path, enabled: bool) -> Result<(), String> {

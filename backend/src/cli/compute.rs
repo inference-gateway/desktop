@@ -94,9 +94,8 @@ pub(crate) fn merge_cluster(
     if config.namespace.trim().is_empty() {
         return Err("Name the namespace the cluster's sessions run in.".into());
     }
-    let mut yaml = crate::cli::config::config_mapping(compute_yaml);
-    let root = yaml.as_mapping_mut().ok_or("yaml root is not a mapping")?;
-    let entries = clusters_of(root)?;
+    let mut root = crate::cli::config::config_mapping(compute_yaml);
+    let entries = clusters_of(&mut root)?;
     let named = |entry: &Value, wanted: &str| text(entry, "name") == wanted;
     let replaced = previous.and_then(|previous| entries.iter().position(|e| named(e, previous)));
     let taken = entries
@@ -114,7 +113,7 @@ pub(crate) fn merge_cluster(
         Some(index) => entries[index] = Value::Mapping(entry),
         None => entries.push(Value::Mapping(entry)),
     }
-    serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+    crate::cli::config::yaml_text(&root)
 }
 
 fn remove_cluster(compute_yaml: Option<&str>, name: &str) -> Result<String, String> {
@@ -147,7 +146,7 @@ fn rename_workspaces(daemon_yaml: Option<&str>, from: &str, to: &str) -> Result<
             }
         }
     }
-    serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+    crate::cli::config::yaml_text(&yaml)
 }
 
 /// Whether the installed `infer` reads `compute.yaml`, told by whether it has

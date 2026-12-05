@@ -324,7 +324,7 @@ fn render(agent: &MarkdownAgent, kept: serde_norway::Mapping) -> Result<String, 
         front.insert("mcpServers".into(), servers.into());
     }
     front.extend(kept);
-    let yaml = serde_norway::to_string(&front).map_err(|e| e.to_string())?;
+    let yaml = crate::cli::config::yaml_text(&front)?;
     Ok(format!("---\n{yaml}---\n\n{}\n", agent.instructions.trim()))
 }
 

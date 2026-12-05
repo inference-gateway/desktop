@@ -237,9 +237,8 @@ fn servers_of(root: &mut Mapping) -> Result<&mut Vec<Value>, String> {
 /// `mcp.yaml` with `server` added or replacing its entry. Every other entry
 /// and key stays as written, so a `${VAR}` reference is never expanded here.
 fn merge_server(mcp_yaml: Option<&str>, server: &McpServerConfig) -> Result<String, String> {
-    let mut yaml = config::config_mapping(mcp_yaml);
-    let root = yaml.as_mapping_mut().ok_or("yaml root is not a mapping")?;
-    let entries = servers_of(root)?;
+    let mut root = config::config_mapping(mcp_yaml);
+    let entries = servers_of(&mut root)?;
     let at = entries
         .iter()
         .position(|entry| text(entry, "name") == server.name);
@@ -251,7 +250,7 @@ fn merge_server(mcp_yaml: Option<&str>, server: &McpServerConfig) -> Result<Stri
         Some(index) => entries[index] = Value::Mapping(entry),
         None => entries.push(Value::Mapping(entry)),
     }
-    serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+    config::yaml_text(&root)
 }
 
 fn remove_server(mcp_yaml: Option<&str>, name: &str) -> Result<String, String> {
@@ -259,10 +258,9 @@ fn remove_server(mcp_yaml: Option<&str>, name: &str) -> Result<String, String> {
 }
 
 fn merge_enabled(mcp_yaml: Option<&str>, enabled: bool) -> Result<String, String> {
-    let mut yaml = config::config_mapping(mcp_yaml);
-    let root = yaml.as_mapping_mut().ok_or("yaml root is not a mapping")?;
+    let mut root = config::config_mapping(mcp_yaml);
     root.insert("enabled".into(), enabled.into());
-    serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+    config::yaml_text(&root)
 }
 
 /// The variables a header may expand: those of the secrets and the API keys.

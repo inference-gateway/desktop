@@ -164,11 +164,9 @@ pub(crate) fn ensure_recording_permissions() -> Result<(), String> {
 /// settings and refusing a file it cannot rewrite, like every other CLI file.
 fn write_computer_use_enabled(path: &Path, enabled: bool) -> Result<(), String> {
     crate::cli::config::update_file(path, |existing| {
-        let mut yaml = crate::cli::config::config_mapping(existing);
-        yaml.as_mapping_mut()
-            .ok_or("yaml root is not a mapping")?
-            .insert("enabled".into(), enabled.into());
-        serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+        let mut root = crate::cli::config::config_mapping(existing);
+        root.insert("enabled".into(), enabled.into());
+        crate::cli::config::yaml_text(&root)
     })
 }
 
