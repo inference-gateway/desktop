@@ -126,7 +126,7 @@ fn merged_auth(existing: Option<&str>, keys: BTreeMap<String, String>) -> Result
         };
     }
     stored.retain(|_, value| !value.trim().is_empty());
-    serde_norway::to_string(&stored).map_err(|e| e.to_string())
+    yaml_text(&stored)
 }
 
 /// The cap `agent_mail.allowed_recipients` in config.yaml puts on every agent's
@@ -479,10 +479,7 @@ fn schedule_enabled_in(home: &Path) -> bool {
 /// kept as found. A file holding only this key leaves the CLI's defaults for
 /// the rest of the tools.
 fn merge_schedule_enabled(existing: Option<&str>, enabled: bool) -> Result<String, String> {
-    let mut val = config_mapping(existing);
-    let map = val
-        .as_mapping_mut()
-        .ok_or("tools.yaml is not a YAML mapping")?;
+    let mut map = config_mapping(existing);
     let tools = map
         .entry("tools".into())
         .or_insert_with(|| Value::Mapping(Default::default()));
@@ -490,7 +487,7 @@ fn merge_schedule_enabled(existing: Option<&str>, enabled: bool) -> Result<Strin
         .as_mapping_mut()
         .ok_or("the tools key of tools.yaml is not a mapping")?;
     set_section(tmap, "schedule", vec![("enabled", enabled.into())]);
-    serde_norway::to_string(&val).map_err(|e| e.to_string())
+    yaml_text(&map)
 }
 
 /// Saves the scheduling switch where the CLI reads it, touching `tools.yaml`
@@ -507,10 +504,16 @@ pub(crate) fn save_schedule_enabled_in(home: &Path, enabled: bool) -> Result<(),
 /// Parse `text` as a YAML mapping, or start from a fresh one, so a reader gets
 /// defaults for a file it cannot use. A write never reaches this with such a
 /// file: `update_file` refuses it first, and the file stays as it is.
-pub(crate) fn config_mapping(text: Option<&str>) -> serde_norway::Value {
-    text.and_then(|t| serde_norway::from_str::<serde_norway::Value>(t).ok())
-        .filter(serde_norway::Value::is_mapping)
-        .unwrap_or_else(|| serde_norway::Value::Mapping(Default::default()))
+pub(crate) fn config_mapping(text: Option<&str>) -> Mapping {
+    match text.and_then(|t| serde_norway::from_str::<Value>(t).ok()) {
+        Some(Value::Mapping(map)) => map,
+        _ => Mapping::new(),
+    }
+}
+
+/// `value` as YAML text, with the error as the string a command returns.
+pub(crate) fn yaml_text(value: &impl serde::Serialize) -> Result<String, String> {
+    serde_norway::to_string(value).map_err(|e| e.to_string())
 }
 
 pub(crate) fn scalar(value: &Value) -> Option<String> {
@@ -579,10 +582,9 @@ pub(crate) fn remove_named(
     file: &str,
     name: &str,
 ) -> Result<String, String> {
-    let mut yaml = config_mapping(yaml);
-    let root = yaml.as_mapping_mut().ok_or("yaml root is not a mapping")?;
-    named_entries(root, key, file)?.retain(|entry| !named(entry, name));
-    serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+    let mut root = config_mapping(yaml);
+    named_entries(&mut root, key, file)?.retain(|entry| !named(entry, name));
+    yaml_text(&root)
 }
 
 /// Parse `s` as an integer, falling back to `default` for empty/garbage input so
@@ -686,8 +688,8 @@ fn insert_settings_read_back_fields(map: &mut serde_norway::Mapping, cfg: &Deskt
 /// clobber a newer model chosen from the composer). The file allowlist is
 /// written only when it differs from the shipped default (see SUPERSEDED_ALLOWED_MIMES).
 pub(crate) fn merge_config(existing: Option<&str>, cfg: &DesktopConfig) -> Result<String, String> {
-    let mut yaml = config_mapping(existing);
-    let map = yaml.as_mapping_mut().ok_or("yaml root is not a mapping")?;
+    let mut root = config_mapping(existing);
+    let map = &mut root;
 
     let storage = map
         .entry("storage".into())
@@ -854,13 +856,12 @@ pub(crate) fn merge_config(existing: Option<&str>, cfg: &DesktopConfig) -> Resul
         );
     }
 
-    serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+    yaml_text(&root)
 }
 
 /// Merge only the top-level `default_model` key into the existing config text.
 pub(crate) fn merge_default_model(existing: Option<&str>, model: &str) -> Result<String, String> {
-    let mut yaml = config_mapping(existing);
-    let map = yaml.as_mapping_mut().ok_or("yaml root is not a mapping")?;
+    let mut map = config_mapping(existing);
     map.remove("default_model");
     let agent = map
         .entry("agent".into())
@@ -872,7 +873,7 @@ pub(crate) fn merge_default_model(existing: Option<&str>, model: &str) -> Result
         .as_mapping_mut()
         .ok_or("agent is not a mapping")?
         .insert("model".into(), model.to_string().into());
-    serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+    yaml_text(&map)
 }
 
 /// Merge only `gateway.version` into the existing config text. `infer config
@@ -882,8 +883,7 @@ pub(crate) fn merge_gateway_version(
     existing: Option<&str>,
     version: &str,
 ) -> Result<String, String> {
-    let mut yaml = config_mapping(existing);
-    let map = yaml.as_mapping_mut().ok_or("yaml root is not a mapping")?;
+    let mut map = config_mapping(existing);
     let gateway = map
         .entry("gateway".into())
         .or_insert_with(|| serde_norway::Value::Mapping(Default::default()));
@@ -894,7 +894,7 @@ pub(crate) fn merge_gateway_version(
         .as_mapping_mut()
         .ok_or("gateway is not a mapping")?
         .insert("version".into(), version.to_string().into());
-    serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+    yaml_text(&map)
 }
 
 /// Serializes every `update_file`, so two edits of one file at once never drop

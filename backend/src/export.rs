@@ -280,7 +280,7 @@ fn read_desktop_data_in(home: &Path) -> DesktopData {
 }
 
 fn write_desktop_data(data: &DesktopData, home: &Path) -> Result<(), String> {
-    let text = serde_norway::to_string(data).map_err(|e| e.to_string())?;
+    let text = crate::cli::config::yaml_text(data)?;
     crate::cli::config::update_file(&infer_dir_in(home).join("desktop.yaml"), |_| Ok(text))
 }
 

@@ -129,9 +129,8 @@ fn router_in(root: &Value) -> RouterSettings {
     }
 }
 
-fn rooms_mut(root: &mut Value) -> Result<&mut Vec<Value>, String> {
-    let map = root.as_mapping_mut().ok_or("rooms.yaml is not a mapping")?;
-    let rooms = map
+fn rooms_mut(root: &mut Mapping) -> Result<&mut Vec<Value>, String> {
+    let rooms = root
         .entry(ROOMS_KEY.into())
         .or_insert_with(|| Value::Sequence(Vec::new()));
     if !rooms.is_sequence() {
@@ -187,7 +186,7 @@ fn merge_room(
         "agents".into(),
         Value::Sequence(room.agents.iter().cloned().map(Value::from).collect()),
     );
-    serde_norway::to_string(&root).map_err(|e| e.to_string())
+    crate::cli::config::yaml_text(&root)
 }
 
 /// rooms.yaml without the room named `name`. Deleting `public` brings back
@@ -195,7 +194,7 @@ fn merge_room(
 fn merge_delete(existing: Option<&str>, name: &str) -> Result<String, String> {
     let mut root = crate::cli::config::config_mapping(existing);
     rooms_mut(&mut root)?.retain(|r| r["name"].as_str() != Some(name));
-    serde_norway::to_string(&root).map_err(|e| e.to_string())
+    crate::cli::config::yaml_text(&root)
 }
 
 /// rooms.yaml with the router's model, bar and fallback set and its other
@@ -211,9 +210,8 @@ fn merge_router(existing: Option<&str>, router: &RouterSettings) -> Result<Strin
         ));
     }
     let mut root = crate::cli::config::config_mapping(existing);
-    let map = root.as_mapping_mut().ok_or("rooms.yaml is not a mapping")?;
     crate::cli::config::set_section(
-        map,
+        &mut root,
         ROUTER_KEY,
         vec![
             ("model", router.model.clone().into()),
@@ -221,7 +219,7 @@ fn merge_router(existing: Option<&str>, router: &RouterSettings) -> Result<Strin
             ("fallback", router.fallback.clone().into()),
         ],
     );
-    serde_norway::to_string(&root).map_err(|e| e.to_string())
+    crate::cli::config::yaml_text(&root)
 }
 
 /// The sidebar project whose directory is `dir`, if any.
@@ -247,7 +245,7 @@ fn project_dir_of(project: &str) -> String {
 #[tauri::command]
 pub(crate) fn read_rooms_settings() -> Result<RoomsSettings, String> {
     let text = crate::cli::config::editable_text(&rooms_path())?;
-    let root = crate::cli::config::config_mapping(text.as_deref());
+    let root = Value::Mapping(crate::cli::config::config_mapping(text.as_deref()));
     Ok(RoomsSettings {
         router: router_in(&root),
         rooms: rooms_in(&root, sidebar_project_at),

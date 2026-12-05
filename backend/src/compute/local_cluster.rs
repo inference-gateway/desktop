@@ -381,7 +381,7 @@ fn standalone_kubeconfig(k3s_yaml: &str, port: &str) -> Result<String, String> {
         "contexts".into(),
         Value::Sequence(vec![named(CONTEXT, "context", Value::Mapping(context))]),
     );
-    serde_norway::to_string(&kubeconfig).map_err(|e| e.to_string())
+    crate::cli::config::yaml_text(&kubeconfig)
 }
 
 /// Runs k3s on `runtime` with agent-sandbox and the Inference Gateway

@@ -522,7 +522,7 @@ fn merge_kubeconfig(existing: Option<&str>, addition: &str) -> Result<String, St
         entries.retain(|entry| !added.iter().any(|new| new.get("name") == entry.get("name")));
         entries.extend(added);
     }
-    serde_norway::to_string(&merged).map_err(|e| e.to_string())
+    crate::cli::config::yaml_text(&merged)
 }
 
 /// Creates `namespace` if it is missing and labels it for the operator.

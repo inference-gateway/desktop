@@ -274,9 +274,8 @@ pub(crate) fn merge_workspace(
     if name.is_empty() {
         return Err("a workspace needs a name".into());
     }
-    let mut yaml = crate::cli::config::config_mapping(daemon_yaml);
-    let root = yaml.as_mapping_mut().ok_or("yaml root is not a mapping")?;
-    let entries = workspaces_of(root)?;
+    let mut root = crate::cli::config::config_mapping(daemon_yaml);
+    let entries = workspaces_of(&mut root)?;
     let replaced =
         previous.and_then(|previous| entries.iter().position(|entry| named(entry, previous)));
     let taken = entries
@@ -294,7 +293,7 @@ pub(crate) fn merge_workspace(
         Some(index) => entries[index] = Value::Mapping(entry),
         None => entries.push(Value::Mapping(entry)),
     }
-    serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+    crate::cli::config::yaml_text(&root)
 }
 
 /// `daemon.yaml` with `item` listed under `key` by exactly the workspaces `on`
@@ -306,9 +305,8 @@ pub(crate) fn list_on(
     item: &str,
     on: &[String],
 ) -> Result<String, String> {
-    let mut yaml = crate::cli::config::config_mapping(daemon_yaml);
-    let root = yaml.as_mapping_mut().ok_or("yaml root is not a mapping")?;
-    for entry in workspaces_of(root)?.iter_mut() {
+    let mut root = crate::cli::config::config_mapping(daemon_yaml);
+    for entry in workspaces_of(&mut root)?.iter_mut() {
         let wanted = on.contains(&text(entry, "name"));
         let mut items: Vec<String> = names(entry, key)
             .into_iter()
@@ -321,7 +319,7 @@ pub(crate) fn list_on(
             set_or_remove(entry, key, listed(&items));
         }
     }
-    serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+    crate::cli::config::yaml_text(&root)
 }
 
 pub(crate) fn remove_workspace(daemon_yaml: Option<&str>, name: &str) -> Result<String, String> {
