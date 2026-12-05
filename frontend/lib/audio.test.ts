@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { computePeaks, downsample, encodeWav, mergeChunks, peakLevel, sampleIssues, trimSilence } from "./audio";
+import { barLevels, downsample, encodeWav, mergeChunks, peakLevel, sampleIssues, trimSilence } from "./audio";
 
 test("mergeChunks concatenates in order", () => {
   const out = mergeChunks([new Float32Array([1, 2]), new Float32Array([3])]);
@@ -17,19 +17,19 @@ test("downsample is a no-op when target >= source", () => {
   expect(downsample(input, 16000, 16000)).toBe(input);
 });
 
-test("computePeaks buckets RMS energy normalized to the loudest bar", () => {
+test("barLevels buckets RMS energy normalized to the loudest bar", () => {
   const samples = new Float32Array(100);
   samples.fill(1, 0, 50);
-  const peaks = computePeaks(samples, 4);
+  const peaks = barLevels(samples, 4);
   expect(peaks.length).toBe(4);
   expect(peaks[0]).toBeCloseTo(1);
   expect(peaks[1]).toBeCloseTo(1);
   expect(peaks[3]).toBeCloseTo(0);
 });
 
-test("computePeaks handles empty input and silence", () => {
-  expect(computePeaks(new Float32Array(0), 3)).toEqual([0, 0, 0]);
-  expect(computePeaks(new Float32Array(10), 2)).toEqual([0, 0]);
+test("barLevels handles empty input and silence", () => {
+  expect(barLevels(new Float32Array(0), 3)).toEqual([0, 0, 0]);
+  expect(barLevels(new Float32Array(10), 2)).toEqual([0, 0]);
 });
 
 test("encodeWav writes a valid 44-byte RIFF/WAVE header + PCM", () => {
