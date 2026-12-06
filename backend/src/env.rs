@@ -18,12 +18,13 @@ fn asset_name_for(os: &str, arch: &str) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn binary_name() -> &'static str {
-    if cfg!(target_os = "windows") {
-        "infer.exe"
-    } else {
-        "infer"
-    }
+/// Installed file name for a binary. Windows needs the `.exe` to run.
+pub(crate) fn exe_file_name(name: &str) -> String {
+    format!("{name}{}", std::env::consts::EXE_SUFFIX)
+}
+
+pub(crate) fn binary_name() -> String {
+    exe_file_name("infer")
 }
 
 pub(crate) fn gateway_download_supported() -> bool {
@@ -69,12 +70,7 @@ pub(crate) fn gateway_bin_path() -> PathBuf {
     if let Some(build) = local_gateway_build_from_env() {
         return build;
     }
-    let name = if cfg!(target_os = "windows") {
-        "inference-gateway.exe"
-    } else {
-        "inference-gateway"
-    };
-    bin_dir().join(name)
+    bin_dir().join(exe_file_name("inference-gateway"))
 }
 
 /// Path of the infer binary to spawn. INFER_BIN overrides the installed one
