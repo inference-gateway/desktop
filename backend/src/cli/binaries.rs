@@ -1,6 +1,6 @@
-use crate::cli::launch::infer_env;
+use crate::cli::launch::infer_base_command;
 use crate::download::ProgressEvent;
-use crate::env::{bin_dir, exe_file_name, home_dir, infer_bin_path};
+use crate::env::{bin_dir, exe_file_name};
 use std::path::PathBuf;
 use std::process::Output;
 use tauri::ipc::Channel;
@@ -137,11 +137,9 @@ pub(crate) fn cli_error(stderr: &[u8]) -> String {
 }
 
 fn run_binaries(subcommand: &str, names: &[impl AsRef<std::ffi::OsStr>]) -> Result<Output, String> {
-    crate::env::command(infer_bin_path())
+    infer_base_command()
         .args(["binaries", subcommand])
         .args(names)
-        .env("HOME", home_dir())
-        .envs(infer_env())
         .output()
         .map_err(|e| format!("Failed to run infer binaries {subcommand}: {e}"))
 }

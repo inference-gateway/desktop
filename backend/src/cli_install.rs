@@ -156,7 +156,7 @@ fn install_cli(
         let _ = on_event.send(ProgressEvent::Initializing);
         let status = crate::env::command(&bin_path)
             .args(["init"])
-            .env("HOME", home_dir().to_str().unwrap_or(""))
+            .env("HOME", home_dir())
             .status()
             .map_err(|e| format!("Failed to run infer init: {}", e))?;
         if !status.success() {
