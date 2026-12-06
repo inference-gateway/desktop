@@ -50,7 +50,7 @@ pub(crate) async fn run_infer_agents(args: &[&str]) -> Result<std::process::Outp
             .arg("agents")
             .args(&args)
             .arg("--no-colors")
-            .env("HOME", home_dir().to_str().unwrap_or(""))
+            .env("HOME", home_dir())
             .current_dir(agent_cwd())
             .output()
             .map_err(|e| e.to_string())

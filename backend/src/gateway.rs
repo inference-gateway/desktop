@@ -95,10 +95,8 @@ fn chosen_gateway_version(tag: Option<&str>) -> &str {
 }
 
 fn run_infer(args: &[&str]) -> Result<(), String> {
-    let output = crate::env::command(crate::env::infer_bin_path())
+    let output = crate::cli::launch::infer_base_command()
         .args(args)
-        .env("HOME", crate::env::home_dir())
-        .envs(crate::cli::launch::infer_env())
         .output()
         .map_err(|e| format!("Failed to run infer {}: {e}", args.join(" ")))?;
     if output.status.success() {
