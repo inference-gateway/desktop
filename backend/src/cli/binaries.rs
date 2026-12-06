@@ -1,6 +1,6 @@
 use crate::cli::launch::infer_env;
 use crate::download::ProgressEvent;
-use crate::env::{bin_dir, home_dir, infer_bin_path};
+use crate::env::{bin_dir, exe_file_name, home_dir, infer_bin_path};
 use std::path::PathBuf;
 use std::process::Output;
 use tauri::ipc::Channel;
@@ -23,15 +23,6 @@ impl BinaryState {
 /// The CLI-managed tools directory, ~/.infer/bin/tools.
 fn tools_dir() -> PathBuf {
     bin_dir().join("tools")
-}
-
-/// Installed file name for a binary. Windows needs the `.exe` to run.
-fn bin_file_name(name: &str) -> String {
-    if cfg!(windows) {
-        format!("{name}.exe")
-    } else {
-        name.to_string()
-    }
 }
 
 pub(crate) fn is_executable_file(p: &std::path::Path) -> bool {
@@ -57,7 +48,7 @@ pub(crate) fn find_on_path(name: &str) -> Option<PathBuf> {
         }
         #[cfg(windows)]
         {
-            let exe = dir.join(format!("{}.exe", name));
+            let exe = dir.join(exe_file_name(name));
             if is_executable_file(&exe) {
                 return Some(exe);
             }
@@ -68,7 +59,7 @@ pub(crate) fn find_on_path(name: &str) -> Option<PathBuf> {
 
 /// The CLI-managed copy of a binary in ~/.infer/bin/tools, if installed.
 pub(crate) fn owned_bin(name: &str) -> Option<PathBuf> {
-    let owned = tools_dir().join(bin_file_name(name));
+    let owned = tools_dir().join(exe_file_name(name));
     is_executable_file(&owned).then_some(owned)
 }
 
