@@ -1,6 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { activeVideo, containRect, coverRect, fitScale, layoutCaption, overlayRect, videoRect } from "./render";
-import { framingAt, type Clip, type Timeline, type Track } from "./timeline";
+import {
+  activeVideo,
+  containRect,
+  coverRect,
+  fitScale,
+  gradeFilter,
+  layoutCaption,
+  overlayRect,
+  videoRect,
+} from "./render";
+import { framingAt, gradeFor, parseTimeline, type Clip, type Timeline, type Track } from "./timeline";
 
 const measure = (text: string) => text.length;
 
@@ -125,6 +134,29 @@ describe("the active video clip", () => {
 
   test("a hidden lane draws nothing", () => {
     expect(activeVideo(t, 1, new Set(["video"]))).toBeNull();
+  });
+});
+
+describe("grade filter", () => {
+  test("the adjustments build one canvas filter, in the order they apply", () => {
+    expect(gradeFilter({ hue: -30, brightness: 1.1, saturation: 0.9, contrast: 1.2 })).toBe(
+      "brightness(1.1) contrast(1.2) saturate(0.9) hue-rotate(-30deg)",
+    );
+  });
+
+  test("a default grade, an untouched value or a LUT alone builds no filter", () => {
+    expect(gradeFilter(undefined)).toBe("none");
+    expect(gradeFilter({ brightness: 1, hue: 0 })).toBe("none");
+    expect(gradeFilter({ lut: "media/look.cube", intensity: 0.5 })).toBe("none");
+    expect(gradeFilter({ contrast: 1, saturation: 0 })).toBe("saturate(0)");
+  });
+
+  test("an ungraded timeline gives the renderer no grade, so it draws the frame as before", () => {
+    const t = parseTimeline(
+      JSON.stringify({ version: 1, tracks: [{ id: "video", kind: "video", clips: [{ id: "v1", start: 0, end: 2 }] }] }),
+    );
+    expect(gradeFor(t, t.tracks[0].clips[0])).toBeUndefined();
+    expect(gradeFilter(gradeFor(t, t.tracks[0].clips[0]))).toBe("none");
   });
 });
 

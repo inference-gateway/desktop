@@ -1,5 +1,5 @@
 import { api } from "./tauri";
-import { activeVideo, drawFrame } from "./render";
+import { activeVideo, drawFrame, type Luts } from "./render";
 import { serializeTimeline, sourceTimeAt, type Timeline } from "./timeline";
 
 const PRESENT_TIMEOUT_MS = 50;
@@ -50,13 +50,15 @@ async function seekAll(t: Timeline, now: number, elements: Elements): Promise<vo
 
 // Render the whole timeline into the ffmpeg the backend has waiting. Frame n
 // is drawn at exactly n / fps, never in real time, so the same JSON produces
-// the same frames. Returns the exported file name. Aborting stops at the next
-// frame and takes the half-written file with it.
+// the same frames. `luts` must already hold every LUT the grades name. Returns
+// the exported file name. Aborting stops at the next frame and takes the
+// half-written file with it.
 export async function runExport(
   project: string,
   name: string,
   timeline: Timeline,
   elements: Elements,
+  luts: Luts,
   onProgress: (frame: number, frames: number) => void,
   signal?: AbortSignal,
 ): Promise<string> {
@@ -71,7 +73,7 @@ export async function runExport(
       signal?.throwIfAborted();
       const now = n / plan.fps;
       await seekAll(timeline, now, elements);
-      drawFrame(ctx, timeline, now, (id) => elements(id) as CanvasImageSource | null);
+      drawFrame(ctx, timeline, now, (id) => elements(id) as CanvasImageSource | null, luts);
       await api.exportFrame(ctx.getImageData(0, 0, plan.width, plan.height).data.buffer as ArrayBuffer);
       onProgress(n + 1, plan.frames);
     }

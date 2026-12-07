@@ -12,9 +12,9 @@ use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
 /// Every extension the media pool accepts, mirroring the frontend's `MEDIA_EXT`.
-const MEDIA_EXTENSIONS: [&str; 15] = [
+const MEDIA_EXTENSIONS: [&str; 16] = [
     "mp4", "mov", "m4v", "webm", "mp3", "wav", "m4a", "aac", "ogg", "flac", "png", "jpg", "jpeg",
-    "webp", "gif",
+    "webp", "gif", "cube",
 ];
 
 const SUFFIX: &str = ".timeline.json";

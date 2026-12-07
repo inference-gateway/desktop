@@ -89,6 +89,14 @@ export function safeProjectMediaSrc(path: string | null | undefined): string | n
   return convertFileSrc(path);
 }
 
+const SAFE_PROJECT_LUT_PATH = /^\/(?:(?!\.\.\/)[^/\0]+\/)*[^/\0]+\.cube$/i;
+
+/** The asset URL a grade's `.cube` is fetched from, or null for any other path. */
+export function safeProjectLutSrc(path: string | null | undefined): string | null {
+  if (!path || !SAFE_PROJECT_LUT_PATH.test(path)) return null;
+  return convertFileSrc(path);
+}
+
 export function safeAudioSrc(path: string | null | undefined): string | null {
   if (!path || !SAFE_AUDIO_PATH.test(path)) return null;
   return convertFileSrc(path);

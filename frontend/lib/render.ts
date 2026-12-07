@@ -1,10 +1,16 @@
+import { applyLut, type Lut } from "./lut";
 import {
+  GRADE_ADJUSTMENTS,
+  GRADE_LIMITS,
   captionPreset,
   captionStyle,
   frameDims,
   framingAt,
+  gradeFor,
   type CaptionStyle,
   type Clip,
+  type Grade,
+  type GradeAdjustment,
   type Timeline,
   type Track,
 } from "./timeline";
@@ -29,7 +35,30 @@ const STAGE_MARGIN = 0.82;
 
 export type Sources = (clipId: string) => CanvasImageSource | null;
 
+/** The parsed LUT a grade's `lut` path names, or null while it loads, when it
+ * is missing or when it failed to parse - the picture is then drawn without it. */
+export type Luts = (path: string) => Lut | null;
+
 export type Measure = (text: string, font: string) => number;
+
+const FILTER_FUNCTION: Record<GradeAdjustment, (v: number) => string> = {
+  brightness: (v) => `brightness(${v})`,
+  contrast: (v) => `contrast(${v})`,
+  saturation: (v) => `saturate(${v})`,
+  hue: (v) => `hue-rotate(${v}deg)`,
+};
+
+/** The canvas filter for a grade's adjustments, in the order they apply, or
+ * "none" when the grade leaves them all untouched. */
+export function gradeFilter(g: Grade | undefined): string {
+  const set = GRADE_ADJUSTMENTS.filter((k) => g?.[k] !== undefined && g[k] !== GRADE_LIMITS[k].neutral);
+  return set.map((k) => FILTER_FUNCTION[k](g![k]!)).join(" ") || "none";
+}
+
+/** Whether this webview's 2D canvas applies `ctx.filter`. One that does not
+ * draws and exports the adjustments ungraded, and the timeline view says so. */
+export const canvasFiltersSupported = (): boolean =>
+  typeof CanvasRenderingContext2D !== "undefined" && "filter" in CanvasRenderingContext2D.prototype;
 
 function sizeOf(img: CanvasImageSource): { w: number; h: number } | null {
   const any = img as {
@@ -215,14 +244,66 @@ function drawCaption(ctx: CanvasRenderingContext2D, l: CaptionLayout, now: numbe
   });
 }
 
+const lutOf = (grade: Grade | undefined, luts: Luts): Lut | null => (grade?.lut ? luts(grade.lut) : null);
+
+/** Draw `img` at w x h into `canvas` with the grade's adjustments as a canvas
+ * filter, then run the LUT over those adjusted pixels in place. Returns what
+ * to draw: the canvas, or `img` itself when the canvas gives no 2D context. */
+function gradeInto(
+  canvas: HTMLCanvasElement,
+  img: CanvasImageSource,
+  w: number,
+  h: number,
+  grade: Grade | undefined,
+  lut: Lut | null,
+): CanvasImageSource {
+  canvas.width = w;
+  canvas.height = h;
+  const c = canvas.getContext("2d");
+  if (!c) return img;
+  c.filter = gradeFilter(grade);
+  c.drawImage(img, 0, 0, w, h);
+  if (lut) applyLut(canvas, lut, grade?.intensity ?? GRADE_LIMITS.intensity.neutral);
+  return canvas;
+}
+
+let gradeScratch: HTMLCanvasElement | null = null;
+
+/** Draw the base video into `r` with its grade. Without a LUT the adjustments
+ * are a filter on this one draw, reset before the overlays and captions. With
+ * one, the picture is graded on a scratch canvas no larger than the source or
+ * the drawn rect, so the LUT samples the adjusted pixels. */
+function drawGraded(
+  ctx: CanvasRenderingContext2D,
+  img: CanvasImageSource,
+  size: { w: number; h: number },
+  r: Rect,
+  grade: Grade | undefined,
+  luts: Luts,
+): void {
+  const lut = lutOf(grade, luts);
+  if (!lut) {
+    if (grade) ctx.filter = gradeFilter(grade);
+    ctx.drawImage(img, r.x, r.y, r.w, r.h);
+    if (grade) ctx.filter = "none";
+    return;
+  }
+  const w = Math.max(1, Math.round(Math.min(size.w, r.w)));
+  const h = Math.max(1, Math.round(Math.min(size.h, r.h)));
+  const graded = gradeInto((gradeScratch ??= document.createElement("canvas")), img, w, h, grade, lut);
+  ctx.drawImage(graded, r.x, r.y, r.w, r.h);
+}
+
 // Compose the frame into the current transform, which the caller has set so
 // that (0,0)-(fw,fh) is the export frame. `hidden` is a view option only - the
-// preview passes the lanes the user hid, the export passes nothing.
+// preview passes the lanes the user hid, the export passes nothing. Only the
+// base video is graded, overlays and captions keep their own colours.
 export function drawFrame(
   ctx: CanvasRenderingContext2D,
   t: Timeline,
   now: number,
   sources: Sources,
+  luts: Luts,
   hidden?: ReadonlySet<string>,
 ): void {
   const [fw, fh] = frameDims(t);
@@ -233,7 +314,7 @@ export function drawFrame(
   const size = img && sizeOf(img);
   if (base && img && size) {
     const r = videoRect({ ...base, ...framingAt(base, now) }, size, fw, fh);
-    ctx.drawImage(img, r.x, r.y, r.w, r.h);
+    drawGraded(ctx, img, size, r, gradeFor(t, base), luts);
   }
   for (const tr of visible(t, "overlay", hidden)) {
     for (const c of tr.clips) {
@@ -258,13 +339,16 @@ export function drawFrame(
 let scratch: HTMLCanvasElement | null = null;
 
 // The stage: the whole clip, with the export frame sharp and everything
-// outside it blurred and dimmed. Returns the frame's rect in canvas pixels so
-// the caller can hit-test the caption against it.
+// outside it blurred and dimmed. The blurred wings follow the clip's grade,
+// so the frame's edge never shows a seam between graded and ungraded picture.
+// Returns the frame's rect in canvas pixels so the caller can hit-test the
+// caption against it.
 export function drawPreview(
   ctx: CanvasRenderingContext2D,
   t: Timeline,
   now: number,
   sources: Sources,
+  luts: Luts,
   w: number,
   h: number,
   hidden?: ReadonlySet<string>,
@@ -289,19 +373,16 @@ export function drawPreview(
       w: (v.w * frame.w) / fw,
       h: (v.h * frame.h) / fh,
     };
+    const grade = gradeFor(t, base);
     const small = (scratch ??= document.createElement("canvas"));
-    small.width = BLUR_W;
-    small.height = Math.max(1, Math.round((BLUR_W * size.h) / size.w));
-    const sctx = small.getContext("2d");
-    if (sctx) {
-      sctx.drawImage(img, 0, 0, small.width, small.height);
-      ctx.save();
-      ctx.filter = `blur(${BLUR_PX}px)`;
-      ctx.drawImage(small, on.x, on.y, on.w, on.h);
-      ctx.restore();
-      ctx.fillStyle = `rgba(0,0,0,${WING_DIM})`;
-      ctx.fillRect(on.x, on.y, on.w, on.h);
-    }
+    const smallH = Math.max(1, Math.round((BLUR_W * size.h) / size.w));
+    const wings = gradeInto(small, img, BLUR_W, smallH, grade, lutOf(grade, luts));
+    ctx.save();
+    ctx.filter = `blur(${BLUR_PX}px)`;
+    ctx.drawImage(wings, on.x, on.y, on.w, on.h);
+    ctx.restore();
+    ctx.fillStyle = `rgba(0,0,0,${WING_DIM})`;
+    ctx.fillRect(on.x, on.y, on.w, on.h);
   }
   ctx.save();
   ctx.translate(frame.x, frame.y);
@@ -309,7 +390,7 @@ export function drawPreview(
   ctx.beginPath();
   ctx.rect(0, 0, fw, fh);
   ctx.clip();
-  drawFrame(ctx, t, now, sources, hidden);
+  drawFrame(ctx, t, now, sources, luts, hidden);
   ctx.restore();
   ctx.strokeStyle = "rgba(255,255,255,0.5)";
   ctx.lineWidth = 1;

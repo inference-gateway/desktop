@@ -16,6 +16,7 @@ import {
   Mic,
   Minimize2,
   Music,
+  Palette,
   Pause,
   Play,
   Plus,
@@ -37,22 +38,26 @@ import {
 } from "lucide-react";
 import { api, type ProjectFile, type VoiceSample } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
-import { safeAudioSrc, safeProjectMediaSrc } from "@/lib/tools";
+import { safeAudioSrc, safeProjectLutSrc, safeProjectMediaSrc } from "@/lib/tools";
 import {
   MAX_FRAME_SCALE,
   MIN_FRAME_SCALE,
   activeVideo,
+  canvasFiltersSupported,
   clampCentre,
   clampScale,
   drawPreview,
   fitScale,
   layoutCaption,
+  type Luts,
   type Rect,
 } from "@/lib/render";
 import { runExport } from "@/lib/export";
+import { cachedLut, loadLut, lutError, lutSupported } from "@/lib/lut";
 import {
   CAPTION_STYLES,
   DEFAULT_RESOLUTION,
+  GRADE_LIMITS,
   RESOLUTIONS,
   SOURCE_AUDIO,
   addClip,
@@ -64,8 +69,13 @@ import {
   MIN_VOLUME,
   captionStyle,
   captionTrack,
+  clearGrade,
   clearKeys,
   clipSample,
+  gradeFor,
+  gradeValue,
+  lutPaths,
+  setGrade,
   moveCaptions,
   clipLayout,
   draftCount,
@@ -112,6 +122,8 @@ import {
   speakClip,
   videoSource,
   type Clip,
+  type Grade,
+  type GradeNumber,
   type SourceAudio,
   type SpeedEase,
   type Timeline,
@@ -189,8 +201,18 @@ const clipClass = (tr: Track, c: Clip, missing: boolean) =>
 const FALLBACK_CLIP_S = 5;
 const VIDEO_EXT = /\.(?:mp4|mov|m4v|webm)$/i;
 const IMAGE_EXT = /\.(?:png|jpe?g|webp|gif)$/i;
-const MEDIA_EXT = /\.(?:mp4|mov|m4v|webm|mp3|wav|m4a|aac|ogg|flac|png|jpe?g|webp|gif)$/i;
+const LUT_EXT = /\.cube$/i;
+const MEDIA_EXT = /\.(?:mp4|mov|m4v|webm|mp3|wav|m4a|aac|ogg|flac|png|jpe?g|webp|gif|cube)$/i;
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+type GradeSlider = { key: GradeNumber; label: string; scale: number; unit: string };
+const GRADE_SLIDERS: GradeSlider[] = [
+  { key: "brightness", label: "Brightness", scale: 100, unit: "%" },
+  { key: "contrast", label: "Contrast", scale: 100, unit: "%" },
+  { key: "saturation", label: "Saturation", scale: 100, unit: "%" },
+  { key: "hue", label: "Hue", scale: 1, unit: "°" },
+];
+const INTENSITY_SLIDER: GradeSlider = { key: "intensity", label: "LUT intensity", scale: 100, unit: "%" };
 
 const DEFAULT_TIMELINE = "main.timeline.json";
 
@@ -307,6 +329,7 @@ export function TimelineView() {
   const [hiddenLanes, setHiddenLanes] = useState<Set<string>>(new Set());
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [gradeTimeline, setGradeTimeline] = useState(false);
   const timeRef = useRef(0);
   const setTimeAt = (t: number) => {
     timeRef.current = t;
@@ -330,6 +353,17 @@ export function TimelineView() {
   const captionTr = timeline ? captionTrack(timeline) : undefined;
   const captions = captionTr && !hiddenLanes.has(captionTr.id) ? captionTr : undefined;
   const activeCaption = captions?.clips.find((c) => time >= c.start && time < c.end);
+  const pool = new Set(media.map((f) => f.name));
+  const lutUrl = (path: string) => (missingSrc(path, pool) ? null : safeProjectLutSrc(resolveSrc(dir, path)));
+  const luts: Luts = (path) => {
+    const url = lutUrl(path);
+    return url ? cachedLut(url) : null;
+  };
+  const lutUrls = timeline ? lutPaths(timeline).flatMap((p) => lutUrl(p) ?? []) : [];
+  const lutKey = lutUrls.join("\n");
+  useEffect(() => {
+    for (const url of lutKey ? lutKey.split("\n") : []) void loadLut(url).then(bump);
+  }, [lutKey]);
 
   const attachGain = (el: HTMLMediaElement) => {
     if (gains.current.has(el)) return;
@@ -393,6 +427,7 @@ export function TimelineView() {
       timeline,
       t,
       (id) => (mediaRefs.current.get(id) ?? null) as CanvasImageSource | null,
+      luts,
       w,
       h,
       hiddenLanes,
@@ -645,21 +680,26 @@ export function TimelineView() {
     shownPct.current = -1;
     setProgress({ pct: 0, frame: 0, frames: 0 });
     logActivity(project, "Export video", "running");
-    abort.current = new AbortController();
-    runExport(
-      project!,
-      name,
-      timeline,
-      (id) => mediaRefs.current.get(id) ?? null,
-      (frame, frames) => {
-        const pct = Math.round((frame / frames) * 100);
-        if (pct === shownPct.current) return;
-        shownPct.current = pct;
-        setProgress({ pct, frame, frames });
-        setTimeAt((frame - 1) / fps);
-      },
-      abort.current.signal,
-    )
+    const controller = new AbortController();
+    abort.current = controller;
+    Promise.all(lutUrls.map(loadLut))
+      .then(() =>
+        runExport(
+          project!,
+          name,
+          timeline,
+          (id) => mediaRefs.current.get(id) ?? null,
+          luts,
+          (frame, frames) => {
+            const pct = Math.round((frame / frames) * 100);
+            if (pct === shownPct.current) return;
+            shownPct.current = pct;
+            setProgress({ pct, frame, frames });
+            setTimeAt((frame - 1) / fps);
+          },
+          controller.signal,
+        ),
+      )
       .then((out) => {
         logActivity(project, "Export video", "done", out);
         return api.revealProjectFile(project!, out);
@@ -766,7 +806,6 @@ export function TimelineView() {
 
   const shown = timeline ?? emptyTimeline();
   const source = timeline ? videoSource(timeline) : undefined;
-  const pool = new Set(media.map((f) => f.name));
   const clipsOf = (kind: TrackKind, resolve: (src: string) => string | null) =>
     (timeline?.tracks ?? [])
       .filter((tr) => tr.kind === kind)
@@ -811,6 +850,43 @@ export function TimelineView() {
   };
   const reframe = (next: { x?: number; y?: number; scale?: number }, live = false) =>
     framed && (live ? preview : update)(applyFraming(shown, framed, next));
+
+  const gradeTarget = gradeTimeline ? undefined : framed?.id;
+  const grading = framed ? (gradeTimeline ? shown.grade : gradeFor(shown, framed)) : undefined;
+  const ownGrade = gradeTimeline ? shown.grade : framed?.grade;
+  const lutFiles = media.map((f) => f.name).filter((n) => LUT_EXT.test(n));
+  const regrade = (next: Grade, live = false) =>
+    framed && (live ? preview : update)(setGrade(shown, gradeTarget, next));
+  const lutProblem = (path: string): string | undefined => {
+    if (missingSrc(path, pool)) return `${fileName(path)} is missing from the media pool - import it again to apply it`;
+    if (!lutSupported()) return "This webview has no WebGL2 - the LUT is skipped in the preview and the export";
+    const url = lutUrl(path);
+    const error = url ? lutError(url) : "only a .cube inside the project can be read";
+    return error && `${fileName(path)}: ${error}`;
+  };
+  const lutNote = grading?.lut ? lutProblem(grading.lut) : undefined;
+  const gradeSlider = ({ key, label, scale, unit }: GradeSlider) => {
+    const value = Math.round(gradeValue(grading, key) * scale);
+    return (
+      <label key={key} className="flex items-center gap-1.5">
+        {label}
+        <input
+          type="range"
+          aria-label={label}
+          min={GRADE_LIMITS[key].min * scale}
+          max={GRADE_LIMITS[key].max * scale}
+          step={1}
+          value={value}
+          onFocus={beginEdit}
+          onBlur={commitEdit}
+          onPointerUp={commitEdit}
+          onChange={(e) => regrade({ [key]: Number(e.target.value) / scale } as Grade, true)}
+          className="h-1 w-20 accent-sky-400"
+        />
+        <span className="w-10 tabular-nums text-zinc-300">{`${value}${unit}`}</span>
+      </label>
+    );
+  };
 
   const addKey = (trackId: string, c: Clip) => {
     const local = Math.max(0, Math.min(time - c.start, c.end - c.start));
@@ -1057,7 +1133,7 @@ export function TimelineView() {
     const media = paths.filter((p) => MEDIA_EXT.test(p));
     const rejected = paths.filter((p) => !MEDIA_EXT.test(p)).map(fileName);
     if (rejected.length > 0) {
-      setError(`Cannot use ${rejected.join(", ")}: the media pool takes video, audio and image files`);
+      setError(`Cannot use ${rejected.join(", ")}: the media pool takes video, audio, image and .cube LUT files`);
     }
     if (media.length === 0) return;
     setImporting(true);
@@ -1109,7 +1185,7 @@ export function TimelineView() {
   };
 
   const laneAccepts = (tr: Track, file: string | null) => {
-    if (!file || tr.kind === "captions") return false;
+    if (!file || tr.kind === "captions" || LUT_EXT.test(file)) return false;
     const picture = VIDEO_EXT.test(file) || IMAGE_EXT.test(file);
     return picture ? tr.kind !== "audio" : tr.kind === "audio";
   };
@@ -1459,6 +1535,61 @@ export function TimelineView() {
               <Diamond size={13} fill={framedKeyed ? "currentColor" : "none"} />
             </Button>
             <span className="ml-1 opacity-70">drag the video to move it</span>
+          </div>
+        )}
+        {framed && (
+          <div
+            className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[0.7rem] text-muted-foreground"
+            role="group"
+            aria-label="Colour grade"
+          >
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-pressed={gradeTimeline}
+              aria-label="Grade the whole timeline"
+              title="Edit the grade every video clip starts from, instead of this clip's own"
+              onClick={() => setGradeTimeline((on) => !on)}
+              className={cn("h-6 px-2 text-[0.7rem]", gradeTimeline && "ring-2 ring-primary")}
+            >
+              Timeline
+            </Button>
+            {GRADE_SLIDERS.map(gradeSlider)}
+            <select
+              aria-label="LUT"
+              title="A 3D .cube LUT from the media pool, applied after the adjustments above"
+              value={grading?.lut ?? ""}
+              onChange={(e) => regrade({ lut: e.target.value })}
+              className="h-6 max-w-40 truncate rounded border border-input bg-transparent px-1 text-foreground"
+            >
+              <option value="">LUT: none</option>
+              {lutFiles.map((f) => (
+                <option key={f} value={f}>
+                  LUT: {fileName(f)}
+                </option>
+              ))}
+              {grading?.lut && !lutFiles.includes(grading.lut) && (
+                <option value={grading.lut}>LUT: {fileName(grading.lut)}</option>
+              )}
+            </select>
+            {grading?.lut && gradeSlider(INTENSITY_SLIDER)}
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="Reset grade"
+              title={gradeTimeline ? "Remove the timeline's grade" : "Remove this clip's own grade"}
+              disabled={!ownGrade}
+              onClick={() => update(clearGrade(shown, gradeTarget))}
+              className="h-6 px-2 text-[0.7rem]"
+            >
+              Reset
+            </Button>
+            {lutNote && <span className="w-full text-center text-amber-500">{lutNote}</span>}
+            {!canvasFiltersSupported() && (
+              <span className="w-full text-center text-amber-500">
+                This webview ignores canvas filters - brightness, contrast, saturation and hue do not show or export
+              </span>
+            )}
           </div>
         )}
         {clipAudio.map(({ clip: c, src }) => (
@@ -1851,20 +1982,26 @@ export function TimelineView() {
           {importing && <p className="text-[0.78rem] text-muted-foreground">Importing...</p>}
           {media.length === 0 && !importing && (
             <p className="text-[0.78rem] text-muted-foreground">
-              No media yet. Drop video, audio or image files here, or add a recording. Files live in the project's media
-              folder.
+              No media yet. Drop video, audio, image or .cube LUT files here, or add a recording. Files live in the
+              project's media folder.
             </p>
           )}
           {media.map((f) => {
             const image = IMAGE_EXT.test(f.name);
             const video = VIDEO_EXT.test(f.name);
+            const lut = LUT_EXT.test(f.name);
             const src = safeProjectMediaSrc(resolveSrc(dir, f.name));
             return (
               <div key={f.name} className="group flex flex-col gap-1">
                 <div className="flex items-center gap-2 text-[0.8rem]">
                   <button
-                    title="Drag onto a lane, or click to select"
+                    title={
+                      lut
+                        ? "A colour LUT - pick it in the grade controls under the preview"
+                        : "Drag onto a lane, or click to select"
+                    }
                     onPointerDown={(e) => {
+                      if (lut) return;
                       draggedFile.current = f.name;
                       drag.start(e, f.name);
                     }}
@@ -1874,7 +2011,9 @@ export function TimelineView() {
                       selectedFile === f.name && "bg-primary/15",
                     )}
                   >
-                    {image ? (
+                    {lut ? (
+                      <Palette size={13} className="shrink-0 text-fuchsia-500" />
+                    ) : image ? (
                       <ImageIcon size={13} className="shrink-0 text-amber-500" />
                     ) : video ? (
                       <Film size={13} className="shrink-0 text-primary" />

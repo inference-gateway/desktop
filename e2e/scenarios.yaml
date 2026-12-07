@@ -334,6 +334,24 @@ scenarios:
                 }
       - content: "Music ducked."
 
+  - name: colour-grade
+    match: '(?i)grade this recording'
+    turns:
+      - tool_calls:
+          - name: Write
+            args:
+              file_path: "colour-grade.timeline.json"
+              content: |
+                {
+                  "version": 1,
+                  "duration": 20,
+                  "grade": { "contrast": 1.05, "saturation": 0.85, "lut": "media/teal-orange.cube", "intensity": 0.8 },
+                  "tracks": [
+                    { "id": "video", "kind": "video", "clips": [{ "id": "v1", "src": "media/demo.mov", "start": 0, "end": 20, "grade": { "brightness": 1.15, "contrast": 1.25 } }] }
+                  ]
+                }
+      - content: "Grade applied."
+
   - name: missing-music-restore
     match: '(?i)restore the music file'
     turns:
