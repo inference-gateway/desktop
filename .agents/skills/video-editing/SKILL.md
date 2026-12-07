@@ -1,6 +1,6 @@
 ---
 name: video-editing
-description: Add the user's own cloned voice to a screen recording - probe the video and pull scene keyframes with ffmpeg, describe them with ImageDecode (or write down what the user says in the recording with Transcribe and clean it up), write a <stem>.timeline.json plan, and make the audio for each clip with TextToSpeech (voice_sample cloning) - and place animated cards (title, lower third, callout, step, chart) rendered with HyperFrames on the timeline's overlay track - and lip-synced talking clips of the user's avatar rendered with TextToVideo. The desktop renders the export. The agent never muxes. Use when the user asks to add a voiceover, add their voice, explain a video, redo the voice on a recording, redo clips of an existing timeline, cut, split or trim video or audio clips on the timeline, add captions or subtitles to a video, add a card, title or overlay to a video, or add a talking avatar, presenter or talking head.
+description: Add the user's own cloned voice to a screen recording - probe the video and pull scene keyframes with ffmpeg, describe them with ImageDecode (or write down what the user says in the recording with Transcribe and clean it up), write a <stem>.timeline.json plan, and make the audio for each clip with TextToSpeech (voice_sample cloning) - and place animated cards (title, lower third, callout, step, chart) rendered with HyperFrames on the timeline's overlay track - and lip-synced talking clips of the user's avatar rendered with TextToVideo. The desktop renders the export. The agent never muxes. Use when the user asks to add a voiceover, add their voice, explain a video, redo the voice on a recording, redo clips of an existing timeline, cut, split or trim video or audio clips on the timeline, add captions or subtitles to a video, add a card, title or overlay to a video, colour grade a video or apply a LUT to it, or add a talking avatar, presenter or talking head.
 license: Apache-2.0
 ---
 
@@ -177,8 +177,8 @@ Never choose the voice silently: it is the one thing only the user can judge.
   slow motion at double. `speed_ease` is `"constant"` (default) or `"easeInOut"`, a self-contained
   bump that runs `1x` at the clip's edges and peaks at `speed` in the middle. Build a longer speed
   ramp by cutting the clip where the change should happen and setting each piece's `speed`. Leave
-  `scale`, `x`, `y`, `keys`, `speed`, `speed_ease` and `volume` exactly as they are unless the user
-  asks.
+  `scale`, `x`, `y`, `keys`, `speed`, `speed_ease`, `volume` and `grade` exactly as they are unless
+  the user asks.
 - An audio clip's `volume` (default `1`, range `0`-`2`) is that clip's own level on top of its
   track's `gain`: the preview and the export apply both. It is the user's setting, so set it only
   when they ask for a clip quieter or louder (music ducked under a voice, a quiet take lifted), and
@@ -406,6 +406,46 @@ prints `1`. If a render fails because HyperFrames or its browser is missing, tel
 - Place the clip on the overlay track (create the track if missing), write the timeline, and stop as
   in step 6: no ffmpeg on the video, no export. To change a card, edit the file named by its `html`,
   render to the same `src`, leave `start`/`end` alone unless asked. Placement changes need no render.
+
+## Colour grading
+
+A `grade` gives the video a look. `brightness`, `contrast` and `saturation` are multipliers (`1`
+leaves the picture alone, range `0`-`2`), `hue` is a rotation in degrees (`-180` to `180`, `0`
+leaves it alone), and `lut` names a 3D `.cube` LUT mixed in by `intensity` (`0`-`1`, default `1`).
+The adjustments apply first, then the LUT: correct the exposure, then apply the look. The desktop
+draws the grade in the preview and the export alike.
+
+```json
+{
+  "grade": { "lut": "media/teal-orange.cube", "intensity": 0.8, "saturation": 0.9 },
+  "tracks": [
+    {
+      "id": "video",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "v1",
+          "src": "media/demo.mov",
+          "start": 0,
+          "end": 42.3,
+          "grade": { "brightness": 1.1, "contrast": 1.2 }
+        }
+      ]
+    }
+  ]
+}
+```
+
+- The timeline's `grade` is every video clip's default. A clip's own `grade` merges over it key by
+  key, so give a clip only the keys it changes. `"lut": ""` on a clip turns the timeline's LUT off
+  for that clip. A value equal to what it inherits is dropped, and so is a grade left empty.
+- Put the `.cube` in `media/` next to the footage it grades and name it by that path, like `src`.
+  Only 3D LUTs load (sizes 17, 33 and 65 are the common ones). A 1D `.cube` or a missing file is
+  flagged on the timeline and the clip draws without it.
+- Grade video clips only. Overlays and captions keep their own colours. Grade values have no
+  keyframes: for a change over time, cut the clip and grade each piece.
+- Never bake a grade into the media (no `ffmpeg` `lut3d`, `eq` or `hue` filters). Write the grade,
+  then stop as in step 6. The user tunes it with the sliders under the preview.
 
 ## Notes
 
