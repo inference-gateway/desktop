@@ -25,6 +25,11 @@ export type ClipKeys = { scale?: Kf[]; x?: Kf[]; y?: Kf[] };
 // symmetric ease that starts and ends at 1x and peaks at the target in the
 // middle (a self-contained slow-mo / speed bump). Absent means constant.
 export type SpeedEase = "constant" | "easeInOut";
+/** A video clip stabilised with Gyroflow: `source` is the original file its `src` was rendered from,
+ * `preset` the Gyroflow preset passed through verbatim, `project` a `.gyroflow` project saved next to
+ * the source and `gyro_file` an external gyro log. The desktop never reads the preset, it only keeps
+ * the block so the agent can render the clip again. */
+export type Stabilize = { source: string; preset?: Record<string, unknown>; project?: string; gyro_file?: string };
 
 export type Clip = {
   id: string;
@@ -47,6 +52,7 @@ export type Clip = {
   html?: string;
   voice_sample?: string;
   avatar?: string;
+  stabilize?: Stabilize;
   words?: CaptionWord[];
 };
 
@@ -165,6 +171,13 @@ function parseKeys(raw: unknown): ClipKeys | undefined {
   });
 }
 
+/** Keeps a stabilize block as written, so a preset key the desktop has never heard of survives a UI
+ * edit. A block without a `source` is not one the agent can render again, so it is dropped. */
+function parseStabilize(raw: unknown): Stabilize | undefined {
+  const block = raw as Partial<Stabilize> | null;
+  return block && typeof block === "object" && typeof block.source === "string" ? (block as Stabilize) : undefined;
+}
+
 export function parseTimeline(json: string): Timeline {
   const raw = JSON.parse(json) as Partial<Timeline> | null;
   if (!raw || !Array.isArray(raw.tracks)) throw new Error("timeline has no tracks");
@@ -202,6 +215,7 @@ export function parseTimeline(json: string): Timeline {
         html: typeof c?.html === "string" ? c.html : undefined,
         voice_sample: typeof c?.voice_sample === "string" ? c.voice_sample : undefined,
         avatar: typeof c?.avatar === "string" ? c.avatar : undefined,
+        stabilize: parseStabilize(c?.stabilize),
         words: (Array.isArray(c?.words) && c.words.length
           ? c.words.map((w) => ({
               text: typeof w?.text === "string" ? w.text : undefined,
@@ -895,6 +909,16 @@ export function snapTime(time: number, points: number[], tolerance: number): num
 
 export function draftCount(t: Timeline): number {
   return t.tracks.flatMap((tr) => tr.clips).filter((c) => c.status === "draft").length;
+}
+
+/** Mark a stabilised clip draft, so the next run renders it again from its source with the preset
+ * as it is now. A clip without a stabilize block is left alone. */
+export function redoStabilize(t: Timeline, clipId: string): Timeline {
+  return mapClip(t, clipId, (c) => (c.stabilize ? { ...c, status: "draft" } : c));
+}
+
+export function stabilizeDraftCount(t: Timeline): number {
+  return t.tracks.flatMap((tr) => tr.clips).filter((c) => c.stabilize && c.status === "draft").length;
 }
 
 export function fmtTime(s: number): string {
