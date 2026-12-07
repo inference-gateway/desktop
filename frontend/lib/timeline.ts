@@ -26,6 +26,21 @@ export type ClipKeys = { scale?: Kf[]; x?: Kf[]; y?: Kf[] };
 // middle (a self-contained slow-mo / speed bump). Absent means constant.
 export type SpeedEase = "constant" | "easeInOut";
 
+// A colour grade on the base video: brightness, contrast and saturation are
+// multipliers (1 leaves the picture alone), hue a rotation in degrees, then an
+// optional 3D LUT (`.cube` in media/) mixed in by intensity. The adjustments
+// apply before the LUT. An empty `lut` on a clip turns the timeline's LUT off.
+export type Grade = {
+  brightness?: number;
+  contrast?: number;
+  saturation?: number;
+  hue?: number;
+  lut?: string;
+  intensity?: number;
+};
+export type GradeAdjustment = "brightness" | "contrast" | "saturation" | "hue";
+export type GradeNumber = GradeAdjustment | "intensity";
+
 export type Clip = {
   id: string;
   start: number;
@@ -43,6 +58,7 @@ export type Clip = {
   speed_ease?: SpeedEase;
   volume?: number;
   keys?: ClipKeys;
+  grade?: Grade;
 
   html?: string;
   voice_sample?: string;
@@ -69,6 +85,7 @@ export type Timeline = {
   resolution?: string;
   fps?: number;
   source_audio?: SourceAudio;
+  grade?: Grade;
   tracks: Track[];
 };
 
@@ -136,6 +153,22 @@ export const MAX_VOLUME = 2;
 export const clampVolume = (v: number) => (Number.isFinite(v) ? Math.min(MAX_VOLUME, Math.max(MIN_VOLUME, v)) : 1);
 const KF_EPS = 1e-3;
 
+// The range of each number in a grade and the value that leaves the picture
+// alone, which is also what a grade falls back to when the key is absent.
+export const GRADE_LIMITS: Record<GradeNumber, { min: number; max: number; neutral: number }> = {
+  brightness: { min: 0, max: 2, neutral: 1 },
+  contrast: { min: 0, max: 2, neutral: 1 },
+  saturation: { min: 0, max: 2, neutral: 1 },
+  hue: { min: -180, max: 180, neutral: 0 },
+  intensity: { min: 0, max: 1, neutral: 1 },
+};
+export const GRADE_ADJUSTMENTS: GradeAdjustment[] = ["brightness", "contrast", "saturation", "hue"];
+export function clampGrade(key: GradeNumber, v: number): number {
+  const { min, max, neutral } = GRADE_LIMITS[key];
+  return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : neutral;
+}
+export const gradeValue = (g: Grade | undefined, key: GradeNumber): number => g?.[key] ?? GRADE_LIMITS[key].neutral;
+
 function num(v: unknown, fallback = 0): number {
   const n = typeof v === "string" ? parseFloat(v) : (v as number);
   return Number.isFinite(n) ? n : fallback;
@@ -165,9 +198,36 @@ function parseKeys(raw: unknown): ClipKeys | undefined {
   });
 }
 
+// Rebuild a grade from loose JSON: clamp every number into its range and keep
+// a string `lut`, ignoring anything else.
+function parseGrade(raw: unknown): Grade {
+  if (!raw || typeof raw !== "object") return {};
+  const r = raw as Record<string, unknown>;
+  const g: Grade = {};
+  for (const key of [...GRADE_ADJUSTMENTS, "intensity"] as const) {
+    if (r[key] !== undefined) g[key] = clampGrade(key, num(r[key], NaN));
+  }
+  if (typeof r.lut === "string") g.lut = r.lut;
+  return g;
+}
+
+// Keep only the grade values that differ from `base`, what the grade inherits:
+// the timeline's grade for a clip, the untouched values for the timeline. An
+// empty result is undefined, so an untouched timeline serializes unchanged.
+function pruneGrade(g: Grade, base: Grade = {}): Grade | undefined {
+  const kept: Grade = {};
+  for (const key of GRADE_ADJUSTMENTS) {
+    if (g[key] !== undefined && g[key] !== gradeValue(base, key)) kept[key] = g[key];
+  }
+  if (g.lut !== undefined && (g.lut || undefined) !== (base.lut || undefined)) kept.lut = g.lut;
+  if (g.intensity !== undefined && g.intensity !== gradeValue(base, "intensity")) kept.intensity = g.intensity;
+  return Object.keys(kept).length ? kept : undefined;
+}
+
 export function parseTimeline(json: string): Timeline {
   const raw = JSON.parse(json) as Partial<Timeline> | null;
   if (!raw || !Array.isArray(raw.tracks)) throw new Error("timeline has no tracks");
+  const grade = pruneGrade(parseGrade(raw.grade));
   const tracks: Track[] = raw.tracks.map((t, i) => ({
     id: typeof t?.id === "string" && t.id ? t.id : `track${i + 1}`,
     kind: KINDS.includes(t?.kind as TrackKind) ? (t.kind as TrackKind) : "audio",
@@ -199,6 +259,7 @@ export function parseTimeline(json: string): Timeline {
         speed_ease: (c?.speed_ease === "easeInOut" ? "easeInOut" : undefined) as SpeedEase | undefined,
         volume: c?.volume === undefined ? undefined : clampVolume(num(c.volume, 1)),
         keys: parseKeys(c?.keys),
+        grade: pruneGrade(parseGrade(c?.grade), grade),
         html: typeof c?.html === "string" ? c.html : undefined,
         voice_sample: typeof c?.voice_sample === "string" ? c.voice_sample : undefined,
         avatar: typeof c?.avatar === "string" ? c.avatar : undefined,
@@ -220,6 +281,7 @@ export function parseTimeline(json: string): Timeline {
     resolution: typeof raw.resolution === "string" && /^\d+x\d+$/.test(raw.resolution) ? raw.resolution : undefined,
     fps: raw.fps === undefined ? undefined : num(raw.fps, DEFAULT_FPS) || undefined,
     source_audio: SOURCE_AUDIO.some((o) => o.value === raw.source_audio) ? raw.source_audio : undefined,
+    grade,
     tracks,
   };
 }
@@ -406,6 +468,35 @@ export function frameClip(t: Timeline, clipId: string, next: { x?: number; y?: n
         : tr,
     ),
   };
+}
+
+// The grade a video clip is drawn with: the timeline's grade with the clip's
+// own merged over it key by key. Undefined when that leaves the picture alone,
+// so an ungraded clip costs the renderer no filter and no LUT pass.
+export function gradeFor(t: Timeline, clip: Clip): Grade | undefined {
+  const merged: Grade = { ...t.grade, ...clip.grade };
+  return pruneGrade(merged.lut ? merged : { ...merged, lut: undefined, intensity: undefined });
+}
+
+// Change grade values on one clip, or on the whole timeline when `clipId` is
+// undefined. A value set back to what it inherits is dropped, and so is a
+// grade left empty, so a slider returned to its start leaves no trace.
+export function setGrade(t: Timeline, clipId: string | undefined, next: Grade): Timeline {
+  if (clipId === undefined) return { ...t, grade: pruneGrade({ ...t.grade, ...next }) };
+  return mapClip(t, clipId, (c) => ({ ...c, grade: pruneGrade({ ...c.grade, ...next }, t.grade) }));
+}
+
+// Remove a clip's own grade, or the timeline's when `clipId` is undefined.
+export function clearGrade(t: Timeline, clipId?: string): Timeline {
+  if (clipId === undefined) return { ...t, grade: undefined };
+  return mapClip(t, clipId, (c) => ({ ...c, grade: undefined }));
+}
+
+// Every LUT the timeline's grades name, once each, so they load before a draw.
+export function lutPaths(t: Timeline): string[] {
+  const clips = t.tracks.filter((tr) => tr.kind === "video").flatMap((tr) => tr.clips);
+  const named = [t.grade?.lut, ...clips.map((c) => c.grade?.lut)];
+  return [...new Set(named.filter((p): p is string => !!p))];
 }
 
 // --- Keyframes: per-property channels sampled at a clip-local time -----------
