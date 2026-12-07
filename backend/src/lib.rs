@@ -150,7 +150,7 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             realize_hidden_windows(app);
             skills::install_bundled_skills();
-            compute::gpu::watch_pod(app.handle().clone());
+            compute::rented_gpu::watch_pod(app.handle().clone());
             let handle = app.handle().clone();
             match composer::watch_composer_file(handle.clone()) {
                 Ok(watcher) => {
@@ -367,11 +367,11 @@ pub fn run() {
             cluster_provisioning::provision_local_cluster,
             compute::cluster_folders::cluster_folders,
             compute::cluster_folders::save_cluster_folders,
-            compute::gpu::gpu_settings,
-            compute::gpu::deploy_gpu_pod,
-            compute::gpu::terminate_gpu_pod,
-            compute::gpu::list_gpu_pods,
-            compute::gpu::set_gpu_idle_timeout,
+            compute::rented_gpu::gpu_settings,
+            compute::rented_gpu::deploy_gpu_pod,
+            compute::rented_gpu::terminate_gpu_pod,
+            compute::rented_gpu::list_gpu_pods,
+            compute::rented_gpu::set_gpu_idle_timeout,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

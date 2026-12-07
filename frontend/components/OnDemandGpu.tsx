@@ -38,7 +38,7 @@ const LLAMA_MODELS = [
 type Busy = "key" | "deploy" | "terminate" | "list" | null;
 
 // The GPU rented on demand, one kind of compute beside the clusters: a RunPod pod serving a GGUF with llama.cpp, backed
-// by the gpu commands (backend/src/compute/gpu.rs). The backend records the pod in ~/.infer/gpu.yaml, hands it to the
+// by the gpu commands (backend/src/compute/rented_gpu.rs). The backend records the pod in ~/.infer/gpu.yaml, hands it to the
 // gateway as its llamacpp provider and ends it once idle.
 export function OnDemandGpu() {
   const { startGatewayThenModels } = useBackend();

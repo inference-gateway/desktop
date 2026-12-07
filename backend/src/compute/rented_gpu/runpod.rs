@@ -264,7 +264,7 @@ fn runpod_error(status: u16, body: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::compute::gpu::pod::ModelRef;
+    use crate::compute::rented_gpu::pod::ModelRef;
 
     #[test]
     fn a_pod_rents_one_secure_gpu_running_llama_cpp_on_its_proxied_port() {
