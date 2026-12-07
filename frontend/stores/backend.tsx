@@ -128,11 +128,11 @@ function useBackendStore() {
       setStatus("Starting gateway...");
       try {
         await api.startGateway(force, restart, tag);
+        setStatus("Ready");
       } catch (e) {
         console.error("start_gateway failed:", e);
         setError(String(e));
       }
-      setStatus("Ready");
       fetchModelsWithRetry();
     },
     [setStatus, setError, fetchModelsWithRetry],
