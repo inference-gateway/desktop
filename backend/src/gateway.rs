@@ -181,6 +181,7 @@ pub(crate) fn spawn_gateway(bin: &Path) -> Result<std::process::Child, String> {
     let cfg = crate::cli::config::read_config();
     crate::env::command(bin)
         .envs(auth_env())
+        .envs(crate::compute::rented_gpu::llamacpp_env())
         .envs(collector_env())
         .envs(audio_env(
             cfg.text_to_speech_enabled,

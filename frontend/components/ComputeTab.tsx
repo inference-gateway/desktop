@@ -8,6 +8,7 @@ import { LOCAL_CLUSTER } from "@/lib/workspace-form";
 import { clusterConfigOf, clusterDraftOf, clusterProblem, EMPTY_CLUSTER, type ClusterDraft } from "@/lib/cluster-form";
 import { ClusterFolders } from "./ClusterFolders";
 import { PodmanMachineSettings } from "./PodmanMachineSettings";
+import { OnDemandGpu } from "./OnDemandGpu";
 import {
   advanceOnEnter,
   FIELD_CLASS,
@@ -174,8 +175,8 @@ function ClusterForm({
   );
 }
 
-// The clusters workspaces run on: ~/.infer/compute.yaml. The daemon reads it when it starts, so a change asks for a
-// CLI restart.
+// What infer runs on, as the CLI's compute.yaml knows it: the clusters workspaces run on, which the daemon reads when it
+// starts, so a change asks for a CLI restart, and the GPU rented on demand to serve a model.
 export function ComputeTab() {
   const [clusters, setClusters] = useState<ClusterConfig[]>([]);
   const [contexts, setContexts] = useState<string[]>([]);
@@ -290,8 +291,9 @@ export function ComputeTab() {
     <>
       <h2 className="text-[1.05rem] font-semibold">Compute</h2>
       <p className="mb-5 text-[0.8rem] text-muted-foreground">
-        The clusters your workspaces run on. A cluster is configured once here, and every workspace on it shares its
-        namespace and its gateway. It needs the Inference Gateway operator and agent-sandbox.
+        What your agents and models run on: the clusters your workspaces run on, and a GPU rented on demand to serve a
+        model. A cluster is configured once here, and every workspace on it shares its namespace and its gateway. It
+        needs the Inference Gateway operator and agent-sandbox.
       </p>
       {!supported && (
         <p
@@ -413,6 +415,7 @@ export function ComputeTab() {
           onRecreate={() => provision(true)}
         />
       )}
+      <OnDemandGpu />
     </>
   );
 }

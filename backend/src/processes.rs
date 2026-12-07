@@ -765,6 +765,26 @@ mod tests {
         (dir, supervisor)
     }
 
+    /// Spawns the stand-in app, waiting out the transient "text file busy"
+    /// the Linux kernel reports for an executable copied a moment ago under
+    /// parallel test load.
+    #[cfg(unix)]
+    fn spawn_stand_in(path: &Path) -> Child {
+        let mut attempts = 0;
+        loop {
+            match crate::env::command(path).arg("30").spawn() {
+                Ok(child) => return child,
+                Err(error)
+                    if error.kind() == std::io::ErrorKind::ExecutableFileBusy && attempts < 4 =>
+                {
+                    attempts += 1;
+                    std::thread::sleep(Duration::from_millis(25));
+                }
+                Err(error) => panic!("the stand-in app should start: {error}"),
+            }
+        }
+    }
+
     #[cfg(unix)]
     fn spawn_signal_child(trap: &str) -> Child {
         let mut child = crate::env::command("sh")
@@ -916,10 +936,7 @@ mod tests {
         let this_app = std::env::current_exe().expect("the test binary should have a path");
         let other_app_path = dir.join(this_app.file_name().expect("a binary has a file name"));
         std::fs::copy("/bin/sleep", &other_app_path).expect("a stand-in app should be copied");
-        let other_app = crate::env::command(&other_app_path)
-            .arg("30")
-            .spawn()
-            .expect("the stand-in app should start");
+        let other_app = spawn_stand_in(&other_app_path);
         let unrelated = crate::env::command("sleep")
             .arg("30")
             .spawn()

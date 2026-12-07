@@ -5,6 +5,7 @@ export const BACKEND_EVENTS = {
   browserBridge: "browser-bridge",
   composerChanged: "composer-changed",
   gitChanged: "git-changed",
+  gpuPodChanged: "gpu-pod-changed",
   projectChanged: "project-changed",
 } as const;
 
