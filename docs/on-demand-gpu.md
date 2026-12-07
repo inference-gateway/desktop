@@ -1,10 +1,10 @@
 # On-demand GPU (RunPod)
 
-Settings > **On-demand GPU** rents a RunPod GPU that serves a GGUF model with llama.cpp's server, and points the gateway's `llamacpp` provider at it. The model then shows up in the model pickers as `llamacpp/<owner/repo:quant>`, next to every other provider's models. RunPod bills the pod by the hour from the moment it is deployed until it is terminated.
+**On-demand GPU** under Settings > **Compute** rents a RunPod GPU that serves a GGUF model with llama.cpp's server, and points the gateway's `llamacpp` provider at it. It sits below the clusters there because it is one more kind of compute, the kind the CLI's `infer compute gpus` rents from the terminal. The model then shows up in the model pickers as `llamacpp/<owner/repo:quant>`, next to every other provider's models. RunPod bills the pod by the hour from the moment it is deployed until it is terminated.
 
 ## Set it up
 
-1. Create an API key in the RunPod console, paste it into **RunPod API key** and press Enter or **Save RunPod key**. It is kept as `RUNPOD_API_KEY` in `~/.infer/auth.yaml`. The desktop uses it only to talk to RunPod. It never hands it to the gateway, an agent, a computer or an MCP server, since it rents GPUs on your bill. A blank key removes it.
+1. Press **Add RunPod key**, paste an API key from the RunPod console into **RunPod API key** and press Enter or **Save RunPod key**. It is kept as `RUNPOD_API_KEY` in `~/.infer/auth.yaml`, where `infer compute gpus` reads it too. The desktop uses it only to talk to RunPod. It never hands it to the gateway, an agent, a computer or an MCP server, since it rents GPUs on your bill. The field stays once a key is saved, and a blank key removes it.
 2. Pick a **GPU type** and a **Model to serve**. Every listed GPU has room for a 7-14B model at Q4. The models are six Q4_K_M GGUFs - Ornith 1.0 9B, Llama 3.1 8B, Qwen 2.5 7B, Mistral 7B, Phi-4 14B and Gemma 2 9B - or **Another GGUF from Hugging Face**, written as `owner/repo:quant`, such as `bartowski/phi-4-GGUF:Q4_K_M`.
 3. **Deploy GPU pod** rents one GPU on RunPod's Secure Cloud running `ghcr.io/ggml-org/llama.cpp:server-cuda`, with a 50 GB container disk and no volume. llama.cpp downloads the model from Hugging Face, puts every layer on the GPU and asks for a random token on every call.
 

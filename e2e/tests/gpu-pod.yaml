@@ -1,8 +1,9 @@
 name: on-demand GPU - a RunPod pod serves its model to the gateway until it is terminated
 narration:
   - "Open Settings."
-  - "Switch to the On-demand GPU tab."
-  - "Paste a RunPod API key and save it with Enter."
+  - "Switch to the Compute tab, where every kind of compute lives - the rented GPU below the clusters."
+  - "Add a RunPod API key."
+  - "Paste the key and save it with Enter."
   - "auth.yaml keeps the key."
   - "Deploy a pod with the default GPU and model."
   - "Once llama.cpp answers, the pod reads Running."
@@ -14,7 +15,8 @@ narration:
   - "Its card goes away."
 steps:
   - click: { button: "Settings" }
-  - click: { button: "On-demand GPU" }
+  - click: { button: "Compute" }
+  - click: { button: "Add RunPod key" }
   - type: "rpa_e2e_key"
   - wait_for: { file: "e2e/artifacts/home/.infer/auth.yaml", contains: "RUNPOD_API_KEY: rpa_e2e_key", timeout: 10 }
   - click: { button: "Deploy GPU pod" }
