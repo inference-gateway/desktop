@@ -22,7 +22,7 @@ The desktop runs one pod at a time - terminate it before you deploy another. It 
 
 ## Idle timeout
 
-While the pod serves, the desktop reads its llama.cpp metrics every 30 seconds. A pod that has generated nothing and had no request running for the **Idle timeout** - 5 minutes to begin with - is terminated. So is a pod that never serves within 30 minutes of its deploy, such as one whose model is too large for its GPU or does not exist. 0 minutes turns both off, and the pod runs until you terminate it.
+While the pod serves, the desktop reads its llama.cpp metrics every 30 seconds. A pod that has generated nothing and had no request running for the **Idle timeout** - 5 minutes to begin with - is terminated. So is a pod that never serves within 30 minutes of its deploy, such as one whose model is too large for its GPU or does not exist, and a running pod whose llama.cpp has stopped answering for the idle timeout. 0 minutes turns all three off, and the pod runs until you terminate it.
 
 The desktop watches only while it is open. A pod left running when you quit keeps billing until you open the app again or terminate it in the RunPod console. A pod terminated in the console is noticed on the next look, and its record goes.
 

@@ -207,6 +207,11 @@ impl GpuSettings {
         (self.idle_timeout_minutes > 0)
             .then(|| Duration::from_secs(u64::from(self.idle_timeout_minutes) * SECONDS_PER_MINUTE))
     }
+
+    fn idle_past_limit(&self, clock: &IdleClock, now: Instant) -> bool {
+        self.idle_limit()
+            .is_some_and(|limit| clock.idle_for(now) >= limit)
+    }
 }
 
 /// What llama.cpp on a pod has done, read from its Prometheus metrics: how
@@ -294,8 +299,9 @@ pub(crate) trait PodHost {
 }
 
 /// One look at the deployed pod: it serves, or it is still starting, or it
-/// was terminated elsewhere. A pod idle past the timeout, or never serving
-/// within `STARTUP_LIMIT`, is terminated here. Neither happens with no timeout.
+/// was terminated elsewhere. A pod idle past the timeout, never serving within
+/// `STARTUP_LIMIT`, or ready but silent past the timeout (its llama.cpp died
+/// while the pod runs on) is terminated here. None happens with no timeout.
 pub(crate) fn look(
     settings: &GpuSettings,
     host: &dyn PodHost,
@@ -312,28 +318,39 @@ pub(crate) fn look(
         if host.is_gone(&pod.id)? {
             return Ok(Look::Gone);
         }
-        if ends_pods && pod.startup_overdue(now_unix) {
+        let silent_too_long = if pod.ready {
+            settings.idle_past_limit(pod_clock(clock, pod, now), now)
+        } else {
+            ends_pods && pod.startup_overdue(now_unix)
+        };
+        if silent_too_long {
             host.terminate(&pod.id)?;
             return Ok(Look::Ended);
         }
         return Ok(Look::Starting);
     };
-    let clock = match clock {
-        Some(clock) if clock.pod_id == pod.id => clock,
-        _ => clock.insert(IdleClock::new(pod.id.clone(), now)),
-    };
+    let clock = pod_clock(clock, pod, now);
     clock.observe(load, now);
     if !pod.ready {
         return Ok(Look::BecameReady);
     }
-    if settings
-        .idle_limit()
-        .is_some_and(|limit| clock.idle_for(now) >= limit)
-    {
+    if settings.idle_past_limit(clock, now) {
         host.terminate(&pod.id)?;
         return Ok(Look::Ended);
     }
     Ok(Look::Serving)
+}
+
+/// The idle clock of `pod`, started now when the last one timed another pod.
+fn pod_clock<'a>(
+    clock: &'a mut Option<IdleClock>,
+    pod: &ActivePod,
+    now: Instant,
+) -> &'a mut IdleClock {
+    if clock.as_ref().is_some_and(|clock| clock.pod_id != pod.id) {
+        *clock = None;
+    }
+    clock.get_or_insert_with(|| IdleClock::new(pod.id.clone(), now))
 }
 
 #[cfg(test)]
@@ -609,6 +626,37 @@ mod tests {
         assert!(host.terminated.borrow().is_empty());
         assert_eq!(look_at(12 * minute), Ok(Look::Ended));
         assert_eq!(*host.terminated.borrow(), vec!["abc123".to_owned()]);
+    }
+
+    #[test]
+    fn a_ready_pod_whose_llama_cpp_stops_answering_is_ended_after_the_timeout() {
+        let host = Host::serving(40, false);
+        let ready = settings(Some(pod(true)), 5);
+        let start = Instant::now();
+        let minute = Duration::from_secs(60);
+        let mut clock = None;
+        assert_eq!(look(&ready, &host, &mut clock, start, 0), Ok(Look::Serving));
+        host.load.set(None);
+        assert_eq!(
+            look(&ready, &host, &mut clock, start + 4 * minute, 0),
+            Ok(Look::Starting)
+        );
+        assert!(host.terminated.borrow().is_empty());
+        assert_eq!(
+            look(&ready, &host, &mut clock, start + 5 * minute, 0),
+            Ok(Look::Ended)
+        );
+        assert_eq!(*host.terminated.borrow(), vec!["abc123".to_owned()]);
+        assert_eq!(
+            look(
+                &settings(Some(pod(true)), 0),
+                &host,
+                &mut None,
+                start + 5 * minute,
+                0
+            ),
+            Ok(Look::Starting)
+        );
     }
 
     #[test]
