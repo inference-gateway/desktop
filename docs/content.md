@@ -15,9 +15,31 @@ Saving the switch installs what the skill needs on this computer, into `~/.infer
 
 The editor renders a `<stem>.timeline.json` file in the project directory - `demo.mov` gets `demo.timeline.json`, an agent's first timeline for an untitled project is `main.timeline.json`. One timeline per video. When the project holds several, a select next to the title switches between them. The timeline file is the contract: the agent reads it before every change and writes it back after each step, and your own edits save to the same file a moment after you let go.
 
-- **Media pool** - every video, audio and image file in the project's `media/` folder. **Add recording** picks a file and copies it in. Dropping files from Finder imports them too. Drag a pool file onto a lane to place it, or add a voice clip or caption straight at the playhead with the lane's + button.
+- **Media pool** - every video, audio, image and `.cube` LUT file in the project's `media/` folder. **Add recording** picks a file and copies it in. Dropping files from Finder imports them too. Drag a pool file onto a lane to place it, or add a voice clip or caption straight at the playhead with the lane's + button. A LUT stays in the pool and is picked in the grade controls.
 - **Tracks** - a lane each for `video`, `audio`, `overlay` and `captions`. Spoken clips on an audio track hold their text and voice, drafts are amber until they have audio, overlays are cards, captions are burned-in text. An audio track's **Voice** dropdown and a captions lane's style menu live on the lane.
 - **Preview** - the playhead scrubs, Space plays, and the selected video clip can be dragged and zoomed to frame it, with keyframes for moves. The playhead and play/pause (Space) sit above the lanes.
+
+**Colour grade** - the controls under the preview grade the video clip under the playhead: **Brightness**, **Contrast** and **Saturation** (100% leaves the picture alone), **Hue** in degrees, a **LUT** picked from the pool's `.cube` files with its **LUT intensity**, and **Reset**. **Timeline** switches them to the grade every video clip starts from, and a clip's own values merge over it key by key. The adjustments apply first, then the LUT. The preview and the export draw the same grade, and overlays and captions stay ungraded. Only 3D LUTs load - a 1D or missing `.cube` is flagged under the controls and the clip plays without it. The agent writes the same `grade` objects when you ask it for a look:
+
+```json
+{
+  "grade": { "lut": "media/teal-orange.cube", "intensity": 0.8, "saturation": 0.9 },
+  "tracks": [
+    {
+      "kind": "video",
+      "clips": [
+        {
+          "id": "v1",
+          "src": "media/demo.mov",
+          "start": 0,
+          "end": 42.3,
+          "grade": { "brightness": 1.1, "contrast": 1.2, "saturation": 1, "hue": 0, "lut": "media/warm.cube", "intensity": 1 }
+        }
+      ]
+    }
+  ]
+}
+```
 
 ## The timeline's controls
 
