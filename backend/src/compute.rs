@@ -1,6 +1,7 @@
 pub(crate) mod cluster_folders;
 pub(crate) mod cluster_gpu;
 pub(crate) mod computer_resources;
+pub(crate) mod gpu;
 pub(crate) mod kubectl_mock;
 pub(crate) mod local_cluster;
 pub(crate) mod podman_machine;

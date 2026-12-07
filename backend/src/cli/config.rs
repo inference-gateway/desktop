@@ -40,8 +40,9 @@ fn api_keys_in(auth: BTreeMap<String, String>) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The auth.yaml key holding the RunPod API key that Settings > On-demand GPU
-/// deploys pods with, the name the CLI's `infer compute gpus` reads it under too.
+/// The auth.yaml key holding the RunPod API key the on-demand GPU under
+/// Settings > Compute deploys pods with, the name the CLI's `infer compute gpus`
+/// reads it under too.
 pub(crate) const RUNPOD_API_KEY: &str = "RUNPOD_API_KEY";
 
 /// The auth.yaml key prefix of a secret's value. It is no environment variable
