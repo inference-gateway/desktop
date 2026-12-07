@@ -13,12 +13,16 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { fmtBytes } from "@/lib/timeline";
-import { api, type DesktopConfig, type GitRepo, type ProjectFile, type RepoEntry } from "@/lib/tauri";
+import { api, isMacOS, type DesktopConfig, type GitRepo, type ProjectFile, type RepoEntry } from "@/lib/tauri";
 import { useDesktop, type ProjectType } from "@/store";
 import { useSidebar } from "@/stores/sidebar";
 import { useGit } from "@/stores/git";
 import { useNavigation } from "@/stores/navigation";
 import { DEFAULT_CONFIG } from "@/lib/desktop-config";
+
+const GYROFLOW_INSTALL = isMacOS
+  ? "brew install --cask gyroflow"
+  : "save the Gyroflow AppImage from gyroflow.xyz on your PATH as gyroflow";
 
 export function ProjectsTab() {
   const { gitProjects, dirtyProjects } = useGit();
@@ -53,6 +57,7 @@ export function ProjectsTab() {
   const [ghSelected, setGhSelected] = useState<Set<string>>(() => new Set());
   const [cloning, setCloning] = useState("");
   const [filter, setFilter] = useState(initialProjectFilter);
+  const [gyroflow, setGyroflow] = useState<string | null>();
 
   const importedPaths = new Set(Object.values(projectPaths));
   const isImported = (r: GitRepo) => projectNames.includes(r.name) || importedPaths.has(r.path);
@@ -152,6 +157,10 @@ export function ProjectsTab() {
       .getConfig()
       .then(setConfigs)
       .catch(() => {});
+    api
+      .gyroflowPath()
+      .then(setGyroflow)
+      .catch(() => setGyroflow(null));
   }, []);
 
   const set = (k: keyof DesktopConfig, v: string) => {
@@ -488,6 +497,13 @@ export function ProjectsTab() {
                       - see the General tab.
                     </p>
                   )}
+                {projectTypes[name] === "content" && gyroflow !== undefined && (
+                  <p className="text-[0.75rem] text-muted-foreground">
+                    {gyroflow
+                      ? `Gyroflow found at ${gyroflow} - the agent can stabilise camera footage.`
+                      : `Gyroflow not found - optional, only stabilising camera footage needs it: ${GYROFLOW_INSTALL}.`}
+                  </p>
+                )}
                 <ProjectFiles project={name} />
                 <Label htmlFor={`project-path-${name}`} className="text-[0.8rem] text-muted-foreground">
                   Directory (blank = default under the projects root)

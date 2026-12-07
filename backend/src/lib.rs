@@ -270,6 +270,7 @@ pub fn run() {
             timeline::import_project_file,
             timeline::list_project_media,
             timeline::prepare_content_tools,
+            timeline::gyroflow_path,
             timeline::export_begin,
             timeline::export_frame,
             timeline::export_end,
