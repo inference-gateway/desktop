@@ -101,6 +101,7 @@ commands.allow = [
     "import_project_file",
     "list_project_media",
     "prepare_content_tools",
+    "gyroflow_path",
     "export_begin",
     "export_frame",
     "export_end",

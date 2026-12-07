@@ -226,6 +226,28 @@ scenarios:
                 }
       - content: "Avatar clip placed."
 
+  - name: stabilize-clip
+    match: '(?i)stabilise the gopro clip'
+    turns:
+      - tool_calls:
+          - name: Write
+            args:
+              file_path: "ride.timeline.json"
+              content: |
+                {
+                  "version": 1,
+                  "duration": 5,
+                  "tracks": [
+                    { "id": "video", "kind": "video", "clips": [{ "id": "v1", "src": "media/logo.png", "start": 0, "end": 5, "status": "done", "stabilize": { "source": "media/logo.png", "preset": { "version": 2, "stabilization": { "fov": 1.2, "max_zoom": 130, "horizon_lock_amount": 0 } } } }] }
+                  ]
+                }
+      - content: "Clip stabilised."
+
+  - name: restabilize-clip
+    match: '(?i)redo only the stabilisation'
+    turns:
+      - content: "Stabilisation redone."
+
   - name: revert-setup
     match: '(?i)set up the timeline'
     turns:

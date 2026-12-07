@@ -23,7 +23,7 @@ Like Codex or Co-Work, but provider-agnostic: OpenAI, Anthropic, Google, local O
 - **Drive your browser** - the [opentask](https://github.com/inference-gateway/opentask) extension lets the agent navigate, click, type and read tabs in your everyday browser.
 - **Write your own agents** - Markdown files with a name, instructions, model and face. Agents can hand work to each other.
 - **Schedule agents** - a prompt runs on a cron schedule on this computer or on GitHub Actions, and GitHub issues become tasks an agent picks up.
-- **Make content** - talking-avatar clips, text to speech and text to video on a timeline in Content projects.
+- **Make content** - talking-avatar clips, text to speech, text to video and camera footage stabilised with Gyroflow on a timeline in Content projects.
 - **Stay portable** - the app updates itself, and Export / Import moves your settings, sidebar projects, A2A agents, scheduled jobs, snippets and skills to a new machine. [docs/export-import.md](docs/export-import.md) lists what does not travel.
 
 ## Install
@@ -50,7 +50,7 @@ Releases are not signed by Apple or Microsoft, so the first launch needs one ext
 - [The Mac's GPU](docs/gpu.md) - run the local cluster on Podman so its computers use this Mac's GPU.
 - [Browser use](docs/browser-use.md) - connect the opentask extension.
 - [Avatars](docs/avatars.md) - lip-synced talking clips of yourself in Content projects.
-- [Content projects](docs/content.md) - the app's own timeline: media pool, voice and captions, cards, undo and export.
+- [Content projects](docs/content.md) - the app's own timeline: media pool, voice and captions, cards, stabilisation, undo and export.
 - [Voice samples](docs/voice.md) - record your voice and pick the speech model that clones it.
 - [Models](docs/models.md) - the Hugging Face download library on this computer.
 - [Export / Import](docs/export-import.md) - what moves to a new machine, and what stays.

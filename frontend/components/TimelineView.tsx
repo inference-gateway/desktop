@@ -96,8 +96,10 @@ import {
   moveKf,
   missingSrc,
   overlayCount,
+  redoStabilize,
   removeKf,
   rulerStep,
+  stabilizeDraftCount,
   setKf,
   setSpeed,
   snapPoints,
@@ -263,6 +265,9 @@ function sourceAudioInstruction(mode: SourceAudio): string {
       return "Keep the recording's own audio mixed under my voice.";
   }
 }
+
+const RESTABILIZE_DRAFTS =
+  "Render the draft stabilised video clips again with Gyroflow from their stabilize source, with each clip's stabilize preset as it is now.";
 
 // Editable view of <stem>.timeline.json for the current content project:
 // video stage, one lane per track with clips positioned by time, a media
@@ -940,6 +945,8 @@ export function TimelineView() {
   const clip = track?.clips.find((c) => c.id === selected?.clip);
   const drafts = timeline ? draftCount(timeline) : 0;
   const hasVoice = timeline ? spokenCount(timeline) : 0;
+  const stabilizeDrafts = timeline ? stabilizeDraftCount(timeline) : 0;
+  const redoesDrafts = hasVoice > 0 || drafts > 0;
   const overlays = timeline ? overlayCount(timeline) : 0;
   const videoCount = timeline
     ? timeline.tracks.filter((tr) => tr.kind === "video").flatMap((tr) => tr.clips.filter((c) => c.src)).length
@@ -1058,8 +1065,11 @@ export function TimelineView() {
 
   const generate = () => {
     const mode = timeline?.source_audio ?? "mute";
-    const prompt = hasVoice
-      ? `Redo the draft clips in ${name}. Use the voice sample each clip names, and ask me only about clips that name none. ${sourceAudioInstruction(mode)}`
+    const voice = `Use the voice sample each clip names, and ask me only about clips that name none. ${sourceAudioInstruction(mode)}`;
+    const prompt = redoesDrafts
+      ? [`Redo the draft clips in ${name}.`, hasVoice > 0 && voice, stabilizeDrafts > 0 && RESTABILIZE_DRAFTS]
+          .filter(Boolean)
+          .join(" ")
       : `Add my cloned voice to ${source ?? "the video in this project"}: write ${name || "<stem>.timeline.json"} and make the audio for every clip. ${sourceAudioInstruction(mode)}`;
     promptProject(project, prompt).catch((e) => setError(String(e)));
   };
@@ -1084,24 +1094,33 @@ export function TimelineView() {
     promptProject(project, prompt).catch((e) => setError(String(e)));
   };
 
-  const redoClip = (trackId: string, c: Clip) => {
-    if (!timeline || !name) return;
-    const track = timeline.tracks.find((tr) => tr.id === trackId);
-    const sample = track && clipSample(track, c);
-    const voice = sample ? `and the voice sample ${sample}` : "and ask me which voice sample to use first";
-    const next = setClipText(timeline, trackId, c.id, c.text ?? "");
+  const saveDraftAndAsk = (next: Timeline, prompt: string) => {
     dropRedo();
     dirtyRef.current = false;
     setTimeline(next);
     api
       .writeTimeline(project, name, serializeTimeline(next))
-      .then(() =>
-        promptProject(
-          project,
-          `Redo only the voice of clip ${c.id} in ${name}, using its current text ${voice}. Leave every other clip untouched.`,
-        ),
-      )
+      .then(() => promptProject(project, prompt))
       .catch((e) => setError(String(e)));
+  };
+
+  const redoClip = (trackId: string, c: Clip) => {
+    if (!timeline || !name) return;
+    const track = timeline.tracks.find((tr) => tr.id === trackId);
+    const sample = track && clipSample(track, c);
+    const voice = sample ? `and the voice sample ${sample}` : "and ask me which voice sample to use first";
+    saveDraftAndAsk(
+      setClipText(timeline, trackId, c.id, c.text ?? ""),
+      `Redo only the voice of clip ${c.id} in ${name}, using its current text ${voice}. Leave every other clip untouched.`,
+    );
+  };
+
+  const restabilizeClip = (c: Clip) => {
+    if (!timeline || !name) return;
+    saveDraftAndAsk(
+      redoStabilize(timeline, c.id),
+      `Redo only the stabilisation of clip ${c.id} in ${name}: render it again with Gyroflow from its stabilize source, with its stabilize preset as it is now. Leave every other clip untouched.`,
+    );
   };
 
   const speakCaption = (trackId: string, c: Clip) => {
@@ -1317,8 +1336,8 @@ export function TimelineView() {
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label={hasVoice ? "Redo drafts" : "Add voice"}
-                title={hasVoice ? "Redo drafts" : "Add voice"}
+                aria-label={redoesDrafts ? "Redo drafts" : "Add voice"}
+                title={redoesDrafts ? "Redo drafts" : "Add voice"}
                 onClick={generate}
                 disabled={running > 0}
               >
@@ -1771,6 +1790,7 @@ export function TimelineView() {
                         : null;
                     const sample = clipSample(tr, c);
                     const avatar = tr.kind === "video" ? c.avatar : undefined;
+                    const stabilized = tr.kind === "video" ? c.stabilize : undefined;
                     const stripe = sample ?? avatar;
                     return (
                       <div key={c.id} className="group absolute top-1 bottom-1" style={layout}>
@@ -1780,6 +1800,7 @@ export function TimelineView() {
                             missing && "Missing from the media pool - import the file again to relink it",
                             sample && `Voice: ${sample}`,
                             avatar && `Avatar: ${avatar}`,
+                            stabilized && `Stabilised from ${stabilized.source}`,
                           ]
                             .filter(Boolean)
                             .join("\n")}
@@ -1816,7 +1837,8 @@ export function TimelineView() {
                           <span className="relative block truncate bg-black/35 px-1.5 leading-5">
                             {(avatar ? `${avatar}: ` : "") +
                               (c.text || c.src?.replace(/^media\//, "") || c.id) +
-                              (missing ? " (missing)" : "")}
+                              (missing ? " (missing)" : "") +
+                              (stabilized ? " (stabilised)" : "")}
                           </span>
                           {stripe && (
                             <span
@@ -1926,6 +1948,7 @@ export function TimelineView() {
             onTypeStart={beginEdit}
             onTypeEnd={commitEdit}
             onRedo={running > 0 ? undefined : () => redoClip(track.id, clip)}
+            onRestabilize={running > 0 ? undefined : () => restabilizeClip(clip)}
             onSpeak={running > 0 ? undefined : () => speakCaption(track.id, clip)}
           />
         )}
@@ -2276,6 +2299,7 @@ function ClipEditor({
   onTypeStart,
   onTypeEnd,
   onRedo,
+  onRestabilize,
   onSpeak,
 }: {
   track: Track;
@@ -2288,11 +2312,13 @@ function ClipEditor({
   onTypeStart: () => void;
   onTypeEnd: () => void;
   onRedo?: () => void;
+  onRestabilize?: () => void;
   onSpeak?: () => void;
 }) {
   const audio = clip.src && track.kind !== "video" ? safeAudioSrc(resolveSrc(dir, clip.src)) : null;
   const spoken = track.kind === "audio" && isSpoken(clip);
   const caption = track.kind === "captions";
+  const stabilized = track.kind === "video" && clip.stabilize !== undefined;
   const sample = clipSample(track, clip);
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border bg-secondary/40 p-3">
@@ -2339,11 +2365,26 @@ function ClipEditor({
             <Sparkles size={12} /> Speak this
           </Button>
         )}
+        {stabilized && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="ml-auto h-6 px-2 text-[0.72rem]"
+            title="Render this clip again with Gyroflow from its source, with the stabilize preset as it is now"
+            disabled={!onRestabilize}
+            onClick={onRestabilize}
+          >
+            <RefreshCw size={12} /> Redo stabilisation
+          </Button>
+        )}
         <button
           aria-label={`Delete clip ${clip.id}`}
           title="Delete clip"
           onClick={() => onChange(removeClip(timeline, track.id, clip.id))}
-          className={cn("text-muted-foreground hover:text-destructive", !spoken && !caption && "ml-auto")}
+          className={cn(
+            "text-muted-foreground hover:text-destructive",
+            !spoken && !caption && !stabilized && "ml-auto",
+          )}
         >
           <Trash2 size={14} />
         </button>

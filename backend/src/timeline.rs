@@ -224,6 +224,25 @@ pub(crate) async fn prepare_content_tools(on_event: Channel<ProgressEvent>) -> R
     .map_err(|e| e.to_string())?
 }
 
+/// Where the Gyroflow app keeps its command line on macOS. Elsewhere it is `gyroflow` on PATH.
+const GYROFLOW_APP_BIN: &str = "/Applications/Gyroflow.app/Contents/MacOS/gyroflow";
+
+/// The Gyroflow the video-editing skill stabilises footage with, looked up where the skill looks:
+/// the macOS app bundle, else `gyroflow` on PATH. The user installs it, so a missing one is `None`
+/// and never fails the Content switch the way a missing ffmpeg does.
+fn gyroflow() -> Option<PathBuf> {
+    let app = PathBuf::from(GYROFLOW_APP_BIN);
+    binaries::is_executable_file(&app)
+        .then_some(app)
+        .or_else(|| find_on_path("gyroflow"))
+}
+
+/// The installed Gyroflow's path for Settings > Projects, `None` when it is not installed.
+#[tauri::command(async)]
+pub(crate) fn gyroflow_path() -> Option<String> {
+    gyroflow().map(|p| p.to_string_lossy().into_owned())
+}
+
 /// Pick a media file (video, audio or image) with the native file dialog and
 /// copy it into the project directory under its base name. Returns `None`
 /// when the user cancels.

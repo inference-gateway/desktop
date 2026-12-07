@@ -702,6 +702,7 @@ export const api = {
   addProjectVideo: (project: string) => invoke<string | null>("add_project_video", { project }),
   importProjectFile: (project: string, path: string) => invoke<string>("import_project_file", { project, path }),
   prepareContentTools: (onEvent: Channel<ProgressEvent>) => invoke<void>("prepare_content_tools", { onEvent }),
+  gyroflowPath: () => invoke<string | null>("gyroflow_path"),
   exportBegin: (project: string, name: string, timeline: string) =>
     invoke<ExportPlan>("export_begin", { project, name, timeline }),
   exportFrame: (frame: ArrayBuffer) => invoke<void>("export_frame", frame),

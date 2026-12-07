@@ -26,6 +26,9 @@ import {
   draftCount,
   fmtBytes,
   frameAspect,
+  frameClip,
+  redoStabilize,
+  stabilizeDraftCount,
   laneOrder,
   overlayCount,
   parseTimeline,
@@ -101,6 +104,24 @@ const SAMPLE = JSON.stringify({
   ],
 });
 
+const STABILIZE_BLOCK = {
+  source: "media/ride.mp4",
+  project: "media/ride.gyroflow",
+  preset: { version: 2, stabilization: { fov: 1.2, max_zoom: 130, horizon_lock_amount: 0 }, future_key: true },
+};
+const STABILIZED = JSON.stringify({
+  tracks: [
+    {
+      id: "video",
+      kind: "video",
+      clips: [
+        { id: "v1", start: 0, end: 20, src: "media/ride_stabilized.mp4", status: "done", stabilize: STABILIZE_BLOCK },
+        { id: "v2", start: 20, end: 30, src: "media/screen.mov" },
+      ],
+    },
+  ],
+});
+
 describe("parseTimeline", () => {
   test("coerces numbers, sorts clips and keeps the video source", () => {
     const t = parseTimeline(SAMPLE);
@@ -153,6 +174,15 @@ describe("parseTimeline", () => {
     });
     const saved = parseTimeline(serializeTimeline(parseTimeline(raw)));
     expect(saved.tracks[0].clips[0].avatar).toBe("presenter");
+  });
+
+  test("keeps a stabilize block as written through a UI edit and a save", () => {
+    const edited = frameClip(parseTimeline(STABILIZED), "v1", { scale: 1.2 });
+    const saved = JSON.parse(serializeTimeline(edited));
+    expect(saved.tracks[0].clips[0].stabilize).toEqual(STABILIZE_BLOCK);
+    expect(saved.tracks[0].clips[0].src).toBe("media/ride_stabilized.mp4");
+    const sourceless = STABILIZED.replace('"source":"media/ride.mp4",', "");
+    expect(parseTimeline(sourceless).tracks[0].clips[0].stabilize).toBeUndefined();
   });
 
   test("rejects files without tracks and derives duration from clips", () => {
@@ -426,6 +456,24 @@ test("splitClip keeps a split spoken clip editable and marks the second half dra
     ["s2", 10, 20, "done"],
   ]);
   expect(s.tracks[1].clips[0].text).toBe("first");
+});
+
+test("splitClip keeps the stabilised file and its stabilize block on both halves", () => {
+  const halves = splitClip(parseTimeline(STABILIZED), "video", "v1", 8)!.tracks[0].clips.slice(0, 2);
+  expect(halves.map((c) => [c.src, c.status, c.offset])).toEqual([
+    ["media/ride_stabilized.mp4", "done", undefined],
+    ["media/ride_stabilized.mp4", "done", 8],
+  ]);
+  expect(halves.map((c) => c.stabilize)).toEqual([STABILIZE_BLOCK, STABILIZE_BLOCK]);
+});
+
+test("redoStabilize marks only a stabilised clip draft", () => {
+  const t = parseTimeline(STABILIZED);
+  const redo = redoStabilize(t, "v1");
+  expect(redo.tracks[0].clips[0]).toMatchObject({ status: "draft", stabilize: STABILIZE_BLOCK });
+  expect([draftCount(redo), stabilizeDraftCount(redo)]).toEqual([1, 1]);
+  expect(redoStabilize(t, "v2").tracks[0].clips[1].status).toBeUndefined();
+  expect(stabilizeDraftCount(t)).toBe(0);
 });
 
 test("splitClip and trimClip round-trip offset through parse/serialize", () => {
