@@ -12,7 +12,7 @@ The app also installs a bundled `desktop-projects` skill under `~/.infer/skills/
 
 ## Updating
 
-The app updates itself. When a newer release is available the top bar shows an update button (the same one is in Settings under Updates). Clicking it reinstalls the `infer` CLI and gateway binaries, the gateway through the CLI, then downloads the new app bundle, verifies its signature and relaunches. Checks run at startup and every 6 hours. The gateway release picked there is saved as the CLI's `gateway.version`, so the CLI keeps the gateway on it - updating to the newest one sets it back to `latest`.
+The app updates itself. When a newer release is available the top bar shows an update button (the same one is in Settings under Updates). Clicking it reinstalls the `infer` CLI and gateway binaries, the gateway through the CLI at the release the check found, then downloads the new app bundle, verifies its signature and relaunches. Checks run at startup and every 6 hours. The gateway release picked there is saved as the CLI's `gateway.version`, so the CLI keeps the gateway on it - updating to the newest one sets it back to `latest`.
 
 On Windows the gateway reinstall step does not run, for the same reason as above: the gateway is not downloaded automatically there, so the binary at `~/.infer/bin/inference-gateway.exe` is left as is unless you update it yourself or point the gateway URL at a gateway you run, and the gateway already serving that URL keeps running across the update.
 
