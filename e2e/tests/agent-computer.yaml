@@ -9,8 +9,12 @@ narration:
   - "The agent answers from its computer."
   - "Click the tab."
   - "The screen is back."
-  - "Click the screen."
-  - "It is a tab again."
+  - "Click the screen to fill the transcript with it."
+  - "It is full screen, with Take over still in its footer."
+  - "Click it again to shrink it."
+  - "It is a tile on the right again."
+  - "Click the chevron on its left edge."
+  - "It slides away to a tab."
   - "Click the tab to show the computer's tile once more."
   - "Take the computer over from the tile."
   - "The Computers view shows the screen under the person's control."
@@ -32,6 +36,10 @@ steps:
   - wait_for: { text: "The docs are open.", timeout: 30 }
   - click: { button: "Show computer e2e-pilot" }
   - wait_for: { button: "Minimize computer e2e-pilot", timeout: 10 }
+  - click: { button: "Expand computer e2e-pilot" }
+  - wait_for: { button: "Shrink computer e2e-pilot", timeout: 10 }
+  - click: { button: "Shrink computer e2e-pilot" }
+  - wait_for: { button: "Expand computer e2e-pilot", timeout: 10 }
   - click: { button: "Minimize computer e2e-pilot" }
   - wait_for: { button: "Show computer e2e-pilot", timeout: 10 }
   - click: { button: "Show computer e2e-pilot" }
