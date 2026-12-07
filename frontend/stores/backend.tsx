@@ -9,6 +9,8 @@ import {
   type MutableRefObject,
   type ReactNode,
 } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { BACKEND_EVENTS } from "@/lib/events";
 import {
   api,
   Channel,
@@ -113,6 +115,13 @@ function useBackendStore() {
     },
     [populateModels],
   );
+
+  useEffect(() => {
+    const unlisten = listen(BACKEND_EVENTS.gpuPodChanged, () => fetchModelsWithRetry());
+    return () => {
+      unlisten.then((f) => f());
+    };
+  }, [fetchModelsWithRetry]);
 
   const startGatewayThenModels = useCallback(
     async (force = false, restart = false, tag: string | null = null) => {

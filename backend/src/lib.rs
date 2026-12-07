@@ -17,6 +17,7 @@ mod error;
 mod events;
 mod export;
 mod gateway;
+mod gpu;
 mod hub_models;
 mod input_capture;
 mod markdown_agents;
@@ -150,6 +151,7 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             realize_hidden_windows(app);
             skills::install_bundled_skills();
+            gpu::watch_pod(app.handle().clone());
             let handle = app.handle().clone();
             match composer::watch_composer_file(handle.clone()) {
                 Ok(watcher) => {
@@ -260,6 +262,11 @@ pub fn run() {
             hub_models::download_hub_model,
             hub_models::list_downloaded_models,
             hub_models::delete_downloaded_model,
+            gpu::gpu_settings,
+            gpu::deploy_gpu_pod,
+            gpu::terminate_gpu_pod,
+            gpu::list_gpu_pods,
+            gpu::set_gpu_idle_timeout,
             timeline::list_timelines,
             timeline::watch_project,
             timeline::read_timeline,

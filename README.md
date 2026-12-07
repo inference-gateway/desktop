@@ -53,6 +53,7 @@ Releases are not signed by Apple or Microsoft, so the first launch needs one ext
 - [Content projects](docs/content.md) - the app's own timeline: media pool, voice and captions, cards, undo and export.
 - [Voice samples](docs/voice.md) - record your voice and pick the speech model that clones it.
 - [Models](docs/models.md) - the Hugging Face download library on this computer.
+- [On-demand GPU](docs/on-demand-gpu.md) - rent a RunPod GPU that serves a GGUF with llama.cpp, ended once idle.
 - [Export / Import](docs/export-import.md) - what moves to a new machine, and what stays.
 - [examples/computer-use](examples/computer-use) - three agents on Debian desktops in a local Kubernetes cluster.
 - [examples/filmcraft](examples/filmcraft) - an editor agent with FilmCraft on every computer, from a folder shared with the local cluster.

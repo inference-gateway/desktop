@@ -24,6 +24,7 @@ import { SkillsTab } from "./SkillsTab";
 import { VoiceSamplesTab } from "./VoiceSamplesTab";
 import { AvatarsTab } from "./AvatarsTab";
 import { ModelsTab } from "./ModelsTab";
+import { GpuTab } from "./GpuTab";
 
 type Tab =
   | "general"
@@ -42,7 +43,8 @@ type Tab =
   | "skills"
   | "voice"
   | "avatars"
-  | "models";
+  | "models"
+  | "gpu";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "general", label: "General" },
@@ -61,6 +63,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "voice", label: "Voice samples" },
   { id: "avatars", label: "Avatars" },
   { id: "models", label: "Models" },
+  { id: "gpu", label: "On-demand GPU" },
   { id: "updates", label: "Updates" },
 ];
 
@@ -300,6 +303,7 @@ export function SettingsView() {
           {tab === "voice" && <VoiceSamplesTab />}
           {tab === "avatars" && <AvatarsTab />}
           {tab === "models" && <ModelsTab />}
+          {tab === "gpu" && <GpuTab />}
         </div>
       </div>
     </div>

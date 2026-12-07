@@ -26,7 +26,8 @@ pub(crate) fn read_auth() -> BTreeMap<String, String> {
 
 /// Non-empty (KEY, value) pairs to inject as environment variables. An agent's
 /// AgentMail owner key stays out, so no worker can change its allowlist, inboxes or keys.
-/// A secret stays out too, since it goes only where Settings > Secrets assigns it.
+/// A secret stays out too, since it goes only where Settings > Secrets assigns it,
+/// and so does the RunPod key, which rents GPUs on the user's bill.
 pub(crate) fn auth_env() -> Vec<(String, String)> {
     api_keys_in(read_auth())
 }
@@ -35,8 +36,13 @@ fn api_keys_in(auth: BTreeMap<String, String>) -> Vec<(String, String)> {
     auth.into_iter()
         .filter(|(_, v)| !v.is_empty())
         .filter(|(k, _)| !k.starts_with(AGENT_KEY_PREFIX) && !k.starts_with(SECRET_KEY_PREFIX))
+        .filter(|(k, _)| k != RUNPOD_API_KEY)
         .collect()
 }
+
+/// The auth.yaml key holding the RunPod API key that Settings > On-demand GPU
+/// deploys pods with, the name the CLI's `infer compute gpus` reads it under too.
+pub(crate) const RUNPOD_API_KEY: &str = "RUNPOD_API_KEY";
 
 /// The auth.yaml key prefix of a secret's value. It is no environment variable
 /// name, so neither the CLI nor `auth_env` ever reads one as a provider key.
@@ -1092,11 +1098,13 @@ mod tests {
             BTreeMap::from([
                 ("OPENAI_API_KEY".to_string(), " sk-test ".to_string()),
                 ("GROQ_API_KEY".to_string(), "".to_string()),
+                (RUNPOD_API_KEY.to_string(), "rpa_billing".to_string()),
             ]),
         )
         .unwrap();
         assert_eq!(agent_api_key_in(&home, "code-reviewer"), "am_us_owner");
         assert_eq!(secret_value_in(&home, "code-reviewer-inbox"), "am_inbox");
+        assert_eq!(read_auth_in(&home)[RUNPOD_API_KEY], "rpa_billing");
         assert_eq!(
             api_keys_in(read_auth_in(&home)),
             vec![("OPENAI_API_KEY".to_string(), "sk-test".to_string())]

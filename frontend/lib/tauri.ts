@@ -553,6 +553,33 @@ export type StoredMetric = {
   time_unix_nano: number;
 };
 
+/** The RunPod pod the desktop deployed, as recorded in ~/.infer/gpu.yaml. `ready`
+ * turns true once its llama.cpp serves, and `created_at` is unix seconds. */
+export type ActiveGpuPod = {
+  id: string;
+  gpu_type: string;
+  model: string;
+  endpoint: string;
+  token: string;
+  created_at: number;
+  ready: boolean;
+};
+
+/** The on-demand GPU settings: minutes a pod may idle (0 never ends it) and the deployed pod. */
+export type GpuSettings = {
+  idle_timeout_minutes: number;
+  pod?: ActiveGpuPod;
+};
+
+/** One pod of the RunPod account, whoever started it, its hourly rate in USD when known. */
+export type CloudGpuPod = {
+  id: string;
+  name: string;
+  status: string;
+  gpu: string;
+  cost_per_hour: number | null;
+};
+
 export const isMacOS = navigator.platform.toUpperCase().includes("MAC");
 
 export const SCREEN_RECORD_KEEP_KEY = "screenRecordKeep";
@@ -686,6 +713,11 @@ export const api = {
     invoke<void>("download_hub_model", { id, files, onLine }),
   listDownloadedModels: () => invoke<DownloadedModel[]>("list_downloaded_models"),
   deleteDownloadedModel: (id: string) => invoke<void>("delete_downloaded_model", { id }),
+  gpuSettings: () => invoke<GpuSettings>("gpu_settings"),
+  deployGpuPod: (gpuType: string, model: string) => invoke<ActiveGpuPod>("deploy_gpu_pod", { gpuType, model }),
+  terminateGpuPod: () => invoke<void>("terminate_gpu_pod"),
+  listGpuPods: () => invoke<CloudGpuPod[]>("list_gpu_pods"),
+  setGpuIdleTimeout: (minutes: number) => invoke<void>("set_gpu_idle_timeout", { minutes }),
   listTimelines: (project: string) => invoke<Timelines>("list_timelines", { project }),
   watchProject: (project: string) => invoke<void>("watch_project", { project }),
   readTimeline: (project: string, name: string) => invoke<string>("read_timeline", { project, name }),
