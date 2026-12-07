@@ -48,8 +48,8 @@ under `~/.infer`. The only place you write is the working directory.
   portraits of one person in `~/.infer/avatars/<name>/`. `TextToVideo` takes the folder's bare name
   (e.g. `presenter`). Never copy the portraits into the project.
 - For stabilisation only: Gyroflow, a GPU application the desktop does not install. The user installs
-  it once - `brew install --cask gyroflow` on macOS, the AppImage from gyroflow.xyz saved on `PATH` as
-  `gyroflow` on Linux. It needs a GPU.
+  it once - `brew install --cask gyroflow` on macOS, on Linux and Windows the build from
+  gyroflow.xyz with its `gyroflow` command on `PATH`. It needs a GPU.
 
 If any of these is missing, stop and tell the user exactly which one: tools and the model are
 installed by switching the project to Content in Settings > Projects. Text to video is enabled

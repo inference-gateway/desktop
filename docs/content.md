@@ -11,7 +11,7 @@ Open **Settings > Projects**, find the project card and pick **Content** in the 
 
 Saving the switch installs what the skill needs on this computer, into `~/.infer`: the bundled `video-editing` skill and `ffmpeg` in `~/.infer/bin/tools`. The agent transcribes recordings with the `Transcribe` tool, which the gateway serves. Nothing is downloaded again on the next project.
 
-**Gyroflow** is optional and only needed to stabilise camera footage. The app does not install it, so install it once yourself: `brew install --cask gyroflow` on macOS, or the AppImage from [gyroflow.xyz](https://gyroflow.xyz) saved on your `PATH` as `gyroflow` on Linux. A content project's card in Settings > Projects says whether it is found. Stabilising needs a GPU.
+**Gyroflow** is optional and only needed to stabilise camera footage. The app does not install it, so install it once yourself: `brew install --cask gyroflow` on macOS, or, on Linux and Windows, the build from [gyroflow.xyz](https://gyroflow.xyz) with its `gyroflow` command on your `PATH`. A content project's card in Settings > Projects says whether it is found. Stabilising needs a GPU.
 
 ## Stabilising camera footage
 

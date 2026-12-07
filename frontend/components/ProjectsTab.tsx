@@ -22,7 +22,7 @@ import { DEFAULT_CONFIG } from "@/lib/desktop-config";
 
 const GYROFLOW_INSTALL = isMacOS
   ? "brew install --cask gyroflow"
-  : "save the Gyroflow AppImage from gyroflow.xyz on your PATH as gyroflow";
+  : "install Gyroflow from gyroflow.xyz and put its gyroflow command on your PATH";
 
 export function ProjectsTab() {
   const { gitProjects, dirtyProjects } = useGit();
