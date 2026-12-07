@@ -1,6 +1,6 @@
 ---
 name: video-editing
-description: Add the user's own cloned voice to a screen recording - probe the video and pull scene keyframes with ffmpeg, describe them with ImageDecode (or write down what the user says in the recording with Transcribe and clean it up), write a <stem>.timeline.json plan, and make the audio for each clip with TextToSpeech (voice_sample cloning) - and place animated cards (title, lower third, callout, step, chart) rendered with HyperFrames on the timeline's overlay track - and lip-synced talking clips of the user's avatar rendered with TextToVideo. The desktop renders the export. The agent never muxes. Use when the user asks to add a voiceover, add their voice, explain a video, redo the voice on a recording, redo clips of an existing timeline, cut, split or trim video or audio clips on the timeline, add captions or subtitles to a video, add a card, title or overlay to a video, or add a talking avatar, presenter or talking head.
+description: Add the user's own cloned voice to a screen recording - probe the video and pull scene keyframes with ffmpeg, describe them with ImageDecode (or write down what the user says in the recording with Transcribe and clean it up), write a <stem>.timeline.json plan, and make the audio for each clip with TextToSpeech (voice_sample cloning) - and place animated cards (title, lower third, callout, step, chart) rendered with HyperFrames on the timeline's overlay track - and lip-synced talking clips of the user's avatar rendered with TextToVideo - and stabilise shaky camera footage with Gyroflow. The desktop renders the export. The agent never muxes. Use when the user asks to add a voiceover, add their voice, explain a video, redo the voice on a recording, redo clips of an existing timeline, cut, split or trim video or audio clips on the timeline, add captions or subtitles to a video, add a card, title or overlay to a video, add a talking avatar, presenter or talking head, or stabilise shaky footage.
 license: Apache-2.0
 ---
 
@@ -9,7 +9,8 @@ license: Apache-2.0
 Use this skill when the user gives you a video (usually a macOS screen recording in the working
 directory, silent or with the user talking over it) and wants their voice added, asks to redo clips of
 an existing `<stem>.timeline.json`, wants a card (title, lower third, callout, step counter, chart)
-layered over the video (see Overlay cards), or wants a talking avatar of themselves (see Avatars).
+layered over the video (see Overlay cards), wants a talking avatar of themselves (see Avatars), or
+wants shaky camera footage stabilised (see Stabilisation).
 
 The desktop app renders `<stem>.timeline.json` as an editable timeline, so the file is the contract:
 always read it first if it exists, always write it back after every step that changes it.
@@ -17,16 +18,16 @@ always read it first if it exists, always write it back after every step that ch
 ## Tools you may use
 
 Only these, nothing else: `Bash` for `ffmpeg`, `cp`, `mkdir`, `ls`, `grep` and `rm` (scratch
-files only) inside the working directory, plus `node --version` and `npx hyperframes render` for cards,
-`Read` and `Write` for the timeline JSON and card HTML, `ImageDecode`, `Transcribe`, `TextToSpeech`,
+files only) inside the working directory, plus `node --version` and `npx hyperframes render` for cards
+and `gyroflow` (at the two paths in Stabilisation) for stabilising, `Read` and `Write` for the timeline JSON and card HTML, `ImageDecode`, `Transcribe`, `TextToSpeech`,
 `TextToVideo` for avatar clips and `AskUserQuestion` to pick the voice sample and the avatar. Do not
 use `WebFetch`, `WebSearch`, `find`, package managers, or any other binary, and do not look for
 this skill, other skills or tools on disk: everything you need is listed below at fixed paths.
 
 ## Prerequisites
 
-Everything below is installed by the desktop when a project is switched to the Content type. Do
-not download, build, symlink or search the disk for tools, and do not create directories anywhere
+Everything below except Gyroflow is installed by the desktop when a project is switched to the
+Content type. Do not download, build, symlink or search the disk for tools, and do not create directories anywhere
 under `~/.infer`. The only place you write is the working directory.
 
 - `ffmpeg` on `PATH` (the desktop's own copy lives in `~/.infer/bin/tools/ffmpeg`). There is no `ffprobe`, so
@@ -46,11 +47,15 @@ under `~/.infer`. The only place you write is the working directory.
 - For avatar clips only: the `TextToVideo` tool (`text_to_video.enabled`) and an avatar, a folder of
   portraits of one person in `~/.infer/avatars/<name>/`. `TextToVideo` takes the folder's bare name
   (e.g. `presenter`). Never copy the portraits into the project.
+- For stabilisation only: Gyroflow, a GPU application the desktop does not install. The user installs
+  it once - `brew install --cask gyroflow` on macOS, the AppImage from gyroflow.xyz saved on `PATH` as
+  `gyroflow` on Linux. It needs a GPU.
 
 If any of these is missing, stop and tell the user exactly which one: tools and the model are
 installed by switching the project to Content in Settings > Projects. Text to video is enabled
 in Settings > General. Text to speech is enabled, and voice samples are recorded, in
-Settings > Voice samples. Avatars are created in Settings > Avatars.
+Settings > Voice samples. Avatars are created in Settings > Avatars. Gyroflow is the user's own
+install - name the command above. Settings > Projects shows whether the desktop finds it.
 
 Media lives in `media/` inside the working directory: the recordings and music the user added
 (the desktop shows this folder as the media pool) and every voice clip you synthesize. Timeline
@@ -177,8 +182,8 @@ Never choose the voice silently: it is the one thing only the user can judge.
   slow motion at double. `speed_ease` is `"constant"` (default) or `"easeInOut"`, a self-contained
   bump that runs `1x` at the clip's edges and peaks at `speed` in the middle. Build a longer speed
   ramp by cutting the clip where the change should happen and setting each piece's `speed`. Leave
-  `scale`, `x`, `y`, `keys`, `speed`, `speed_ease` and `volume` exactly as they are unless the user
-  asks.
+  `scale`, `x`, `y`, `keys`, `speed`, `speed_ease`, `volume` and `stabilize` exactly as they are unless
+  the user asks.
 - An audio clip's `volume` (default `1`, range `0`-`2`) is that clip's own level on top of its
   track's `gain`: the preview and the export apply both. It is the user's setting, so set it only
   when they ask for a clip quieter or louder (music ducked under a voice, a quiet take lifted), and
@@ -196,8 +201,13 @@ Never choose the voice silently: it is the one thing only the user can judge.
   rendered from. The voice stays on the spoken clip - the export mixes that wav, not the mp4's own
   sound - so never set `source_audio: "keep"` on a timeline with avatar clips: the voice would play
   twice. See Avatars.
-- `status: "draft"` means the clip needs (re)synthesis, or for an avatar clip a (re)render. Only
-  touch draft clips. Never regenerate a `done` clip the user did not ask about. Keep clip `id`s stable.
+- A video clip with `stabilize` was stabilised with Gyroflow: `src` is the stabilised render
+  (`media/<name>_stabilized.mp4`) and `stabilize` holds `source` (the original file it was rendered
+  from), `preset` (the Gyroflow preset, passed to `--preset` exactly as written) and, when they were
+  used, `project` (a `.gyroflow` project saved next to the source) and `gyro_file` (an external gyro
+  log). See Stabilisation.
+- `status: "draft"` means the clip needs (re)synthesis, for an avatar clip a (re)render and for a
+  stabilised clip a new Gyroflow render. Only touch draft clips. Never regenerate a `done` clip the user did not ask about. Keep clip `id`s stable.
 - A draft clip with non-empty `text` was written by the user: keep the text verbatim. Empty text
   means "suggest something for this range".
 - Tracks are `video`, `audio`, `overlay` or `captions` (the older `voice` kind still loads as
@@ -302,6 +312,70 @@ place a lip-synced clip of their avatar over it.
    stale: set it to `draft` and render it again. Only `draft` avatar clips are rendered.
 6. **Stop** as in step 6 of Steps.
 
+## Stabilisation (Gyroflow)
+
+Stabilise when the user asks, or offer it when `media/` holds handheld camera footage (GoPro, DJI,
+Insta360, Sony, Blackmagic) - never a screen recording. Gyroflow reads the motion the camera recorded
+in the file, so it only stabilises footage that carries gyro data. The desktop renders nothing: you
+render a stabilised copy with the Gyroflow CLI and point the clip's `src` at it. The copy has the
+source's frame rate and length, so `offset`, trims, `speed` and `keys` stay as they are.
+
+1. **Find Gyroflow.** `/Applications/Gyroflow.app/Contents/MacOS/gyroflow --version`, else
+   `gyroflow --version`. The first that answers is `<gyroflow>` below. Neither: stop and give the
+   install command from Prerequisites. Never download, build or install it yourself.
+2. **Pick the inputs.** `<source>` is the original file - the clip's `src` on a first run,
+   `stabilize.source` on a redo. Never stabilise a `_stabilized` file, the render drops its gyro data.
+   `ls media/` and look next to the source for:
+   - a project the user saved from the Gyroflow app: `media/<name>.gyroflow`, else the first
+     `media/<name>*.gyroflow`. It becomes `stabilize.project` and the render input in place of
+     `<source>`. Lens profile, sync and keyframed settings come from it.
+   - an external gyro log: `media/<name>.gcsv` or `media/<name>.bin`. It becomes `stabilize.gyro_file`,
+     passed as `-g <gyro_file>`.
+3. **Probe.** Gyroflow quietly renders an unstabilised copy when it cannot use the motion data, so
+   check first. The metadata path must be absolute - Gyroflow drops a relative one:
+
+   ```sh
+   mkdir -p tmp && rm -f tmp/gyro.json
+   <gyroflow> <source> [-g <gyro_file>] --export-metadata "2:$PWD/tmp/gyro.json"
+   grep -E '"detected_source"|"has_accurate_timestamps"' tmp/gyro.json
+   ```
+
+   - No `tmp/gyro.json`, or `"detected_source": null` - stop with "no gyro data in `<source>`".
+   - `"has_accurate_timestamps": false` and no project from step 2 - stop with "`<source>` needs sync:
+     open it in Gyroflow (`<gyroflow> --open <source>`), sync it, save the project next to the clip
+     with Cmd+S and ask again".
+
+   A refusal writes nothing to `media/` and leaves the timeline as it is.
+4. **Render.** One heavy job at a time, as one command:
+
+   ```sh
+   <gyroflow> <project or source> [-g <gyro_file>] --preset '<preset>' -t _stabilized -f -p "{ 'codec': 'H.264/AVC', 'use_gpu': true, 'audio': true }" --stdout-progress
+   ```
+
+   `<preset>` is the clip's `stabilize.preset` as one line of JSON. Leave `--preset` out when it is
+   empty. The file lands next to the video as `media/<name>_stabilized.mp4`, and `-f` overwrites it on
+   a redo. The log starts with CUDA and VA-API errors to ignore, then prints
+   `Rendering progress: N/TOTAL frames` and ends with `Done in`. Exit code 1 is a failed render and 2
+   a bad argument: stop and quote the last log lines, never retry with other settings. Check the
+   result with `ffmpeg -hide_banner -i media/<name>_stabilized.mp4 2>&1 | grep -E 'Duration|Stream'`.
+5. **Write back.** On the video clip set `src` to `media/<name>_stabilized.mp4`, `stabilize` to
+   `{ "source": "<source>", "preset": <preset> }` plus `project` and `gyro_file` when step 2 found
+   them, and `status: "done"`. Keep its `id`, `start`, `end`, `offset` and every other field. Write the
+   JSON and stop as in step 6 of Steps.
+
+- **The preset** is a Gyroflow preset, and its `stabilization` block holds the settings (`fov`,
+  `method`, `smoothing_params`, `max_zoom`, `lens_correction_amount`, `horizon_lock_amount`,
+  `horizon_lock_roll`, `adaptive_zoom_window` and more). Pass it through exactly as written, never
+  translate it. A new one starts as `{ "version": 2, "stabilization": { "fov": 1.0, "max_zoom": 130 } }`
+  with Gyroflow's own smoothing. Keep `fov` between 1.0 and 1.3 and add `horizon_lock_amount` only
+  when the user asks for a level horizon. Never add `output_width` or `output_height` to `-p`: the
+  output keeps the source's size and the desktop scales every clip to cover the frame.
+- **A GPU** does the work. Without one Gyroflow manages a frame or two of 4K a minute: say so and stop
+  rather than wait. On a Linux machine without a display put `QT_QPA_PLATFORM=offscreen` in front of
+  the command, and where OpenCL is missing `NO_OPENCL=1`, which saves about ten seconds of searching.
+- **A split clip** keeps one stabilised file for both halves. Redoing one half with a new preset
+  changes the other, so say so when the user redoes only one.
+
 ## Captions
 
 Add a captions track when the user asks for captions or subtitles, or asks for a clip "to post"
@@ -338,11 +412,17 @@ with text is theirs and stays verbatim.
 
 ## Redo drafts
 
-When asked to redo or regenerate: ask which voice to use (see Picking the voice), read the JSON,
-run step 5 for `draft` clips only, render `draft` avatar clips (including the ones step 5 made
-stale) as in Avatars, then stop as in step 6. Never touch `done` clips the user did not edit. When asked for one clip by id, the desktop
-has already marked that clip `draft` with the user's edited text: synthesize exactly that clip with
-that text, keep its `id`, `start` and `end`, and leave everything else alone.
+When asked to redo or regenerate, read the JSON and branch by the kind of each `draft` clip:
+
+- Spoken clips on an audio track: ask which voice to use (see Picking the voice), run step 5 for
+  them, then render `draft` avatar clips (including the ones step 5 made stale) as in Avatars.
+- Video clips with `stabilize`: render each again as in Stabilisation, steps 2 to 5, from its
+  `stabilize.source` with the preset as it is now. No voice question when only video clips are drafts.
+
+Then stop as in step 6. Never touch `done` clips the user did not edit. When asked for one clip by
+id, the desktop has already marked that clip `draft`: a spoken clip carries the user's edited text,
+so synthesize exactly that clip with that text, and a stabilised clip renders again with its current
+preset. Keep its `id`, `start` and `end`, and leave everything else alone.
 
 ## Cuts and trims
 
