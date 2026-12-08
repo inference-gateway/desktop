@@ -936,6 +936,7 @@ function loadHistory(state: ChatState, messages: SnapshotMessage[]): ChatState {
   }
 
   const openErrors = state.items.filter((item) => item.kind === "error");
+  const usage = { ...state.usage, total_tool_calls: Math.max(state.usage.total_tool_calls, toolRows.size) };
   return {
     ...initialChatState,
     items: [...items, ...openErrors],
@@ -943,5 +944,6 @@ function loadHistory(state: ChatState, messages: SnapshotMessage[]): ChatState {
     seenImages,
     turnStartedAt: state.turnStartedAt,
     elapsedMs: state.elapsedMs,
+    usage,
   };
 }
