@@ -340,6 +340,7 @@ pub fn run() {
             compute::workspaces::list_background_jobs,
             compute::workspaces::save_artifact,
             compute::workspaces::read_artifact,
+            compute::workspaces::send_file_to_computer,
             compute::workspaces::clean_machines,
             compute::workspaces::delete_machine,
             compute::workspaces::screen_control,
