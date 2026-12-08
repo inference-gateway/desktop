@@ -1,0 +1,18 @@
+name: Computer tool calls render and input actions are approval-gated
+platform: macos
+narration:
+  - "Open a fresh chat."
+  - "Ask to click a button on screen. The model issues a Computer tool call."
+  - "The tool call renders in the transcript."
+  - "Input actions are approval-gated: the card shows Approve."
+  - "The computer-use overlay spans the primary screen, menu bar to bottom edge."
+  - "Approve the click."
+  - "The action runs and the agent confirms."
+steps:
+  - new_chat
+  - send: "click the button on screen"
+  - wait_for: { text: "Computer", timeout: 30 }
+  - wait_for: { button: "Approve", timeout: 30 }
+  - assert_overlay_bounds
+  - click: { button: "Approve" }
+  - wait_for: { text: "Clicked.", timeout: 15 }

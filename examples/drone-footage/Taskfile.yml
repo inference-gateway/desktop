@@ -1,0 +1,44 @@
+version: '3'
+
+vars:
+  GYROFLOW_VERSION: 1.7.0
+  ARCH:
+    sh: uname -m | sed 's/arm64/aarch64/'
+  GYROFLOW_PACKAGE: Gyroflow-linux-arm64.tar.gz
+  TOOLS: '{{.TASKFILE_DIR}}/tools'
+  INFER_DIR: '{{.HOME}}/.infer'
+  WORKSPACE: ubuntu-desktop
+
+tasks:
+  up:
+    desc: Everything the app needs from outside it - Gyroflow in a folder to share, and the drone-editor agent. The agent downloads FilmCraft and DJI's LUT itself
+    cmds:
+      - mkdir -p {{.TOOLS}}
+      - task: gyroflow
+      - task: agent:install
+
+  gyroflow:
+    desc: Build Gyroflow for arm64 Linux from source in Docker - Gyroflow publishes no build for it
+    preconditions:
+      - sh: '[ "{{.ARCH}}" = "aarch64" ]'
+        msg: This example builds Gyroflow for arm64 only
+    cmds:
+      - docker build --build-arg VERSION={{.GYROFLOW_VERSION}} --output type=local,dest={{.TOOLS}} gyroflow
+    status:
+      - test -f {{.TOOLS}}/{{.GYROFLOW_PACKAGE}}
+
+  agent:install:
+    desc: Copy the drone-editor agent into ~/.infer/agents, refusing to overwrite an agent of your own
+    preconditions:
+      - sh: '[ ! -e {{.INFER_DIR}}/agents/drone-editor.md ] || grep -q "^workspace: {{.WORKSPACE}}$" {{.INFER_DIR}}/agents/drone-editor.md'
+        msg: ~/.infer/agents already holds a drone-editor agent of your own - move it aside first
+    cmds:
+      - mkdir -p {{.INFER_DIR}}/agents
+      - cp agents/drone-editor.md {{.INFER_DIR}}/agents/drone-editor.md
+
+  down:
+    desc: Delete the tools and take the agent back out of ~/.infer - the footage folder is never touched
+    cmds:
+      - rm -f {{.TOOLS}}/{{.GYROFLOW_PACKAGE}}
+      - rmdir {{.TOOLS}} 2>/dev/null || true
+      - '! grep -qs "^workspace: {{.WORKSPACE}}$" {{.INFER_DIR}}/agents/drone-editor.md || rm {{.INFER_DIR}}/agents/drone-editor.md'

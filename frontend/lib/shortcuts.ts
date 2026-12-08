@@ -1,0 +1,43 @@
+export type Shortcut = "newChat" | "cancel" | "cycleMode";
+export type ApprovalShortcut = "approve" | "deny";
+
+export interface KeyInput {
+  key: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+  repeat: boolean;
+  defaultPrevented: boolean;
+  inComposer: boolean;
+  editable?: boolean;
+}
+
+/** App-wide shortcuts, mirroring `infer chat`: Cmd/Ctrl+N is a new chat, Esc
+ * cancels the active run and Shift+Tab moves to the next agent mode. A pure
+ * matcher, so the decision is unit-testable without a DOM. */
+export function matchShortcut(e: KeyInput): Shortcut | null {
+  if (e.repeat) return null;
+  if (e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+    return "cancel";
+  }
+  if (e.defaultPrevented) return null;
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "n") {
+    return "newChat";
+  }
+  if (e.key === "Tab" && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && e.inComposer) {
+    return "cycleMode";
+  }
+  return null;
+}
+
+// The composer counts in: the prompt that triggered the approval was just sent
+// from there, so focus is still in it when the approval appears. Any other
+// editable target keeps its keys.
+export function matchApprovalShortcut(e: KeyInput): ApprovalShortcut | null {
+  if (e.repeat || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return null;
+  if (e.editable && !e.inComposer) return null;
+  const key = e.key.toLowerCase();
+  if (key !== "a" && key !== "d") return null;
+  return key === "a" ? "approve" : "deny";
+}

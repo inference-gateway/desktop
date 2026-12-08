@@ -1,0 +1,109 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+
+version: '3'
+
+tasks:
+  default:
+    desc: List the tasks
+    cmds:
+      - task --list
+    silent: true
+
+  install:
+    desc: Install frontend dependencies (Bun)
+    cmds:
+      - bun install
+    status:
+      - test -d node_modules
+
+  web:
+    desc: Build the React frontend into dist/ (embedded by the Rust build)
+    deps:
+      - install
+    cmds:
+      - bun run build
+
+  build:
+    desc: Build the project
+    dir: backend
+    deps:
+      - web
+    cmds:
+      - cargo build
+
+  test:web:
+    desc: Run the frontend unit tests (frontend/lib/*.test.ts)
+    deps:
+      - install
+    cmds:
+      - bun test
+
+  test:
+    desc: Run all tests
+    dir: backend
+    deps:
+      - web
+    cmds:
+      - task: test:web
+      - cargo test
+
+  clippy:
+    desc: Lint and format check
+    dir: backend
+    deps:
+      - web
+    cmds:
+      - cargo fmt --check
+      - cargo clippy -- -D warnings
+
+  format:
+    desc: Format frontend (prettier) and check Rust formatting
+    deps:
+      - install
+    cmds:
+      - bunx prettier --write "frontend/**/*.{ts,tsx}"
+      - cargo fmt --check
+
+  check:
+    desc: Typecheck (no codegen)
+    dir: backend
+    deps:
+      - web
+    cmds:
+      - cargo check
+
+  dev:
+    desc: Start the app (rebuilds the frontend via beforeDevCommand)
+    deps:
+      - install
+    cmds:
+      - cargo tauri dev --config backend/tauri.dev.conf.json
+
+  dev:hmr:
+    desc: Start the app on the Vite dev server - frontend edits apply on save, without the production CSP
+    deps:
+      - install
+    cmds:
+      - "cargo tauri dev --config backend/tauri.dev.conf.json --config '{\"build\":{\"devUrl\":\"http://localhost:1420\",\"beforeDevCommand\":\"bun run dev\"}}'"
+
+  e2e:
+    desc: 'Run macOS e2e tests (AX-driven, mock mode; see e2e/tests/). Filter to specific files with: task e2e -- tests/computer-use.yaml. Add --podman to run them in a container'
+    dir: e2e
+    deps:
+      - web
+    preconditions:
+      - sh: '[ "$(uname)" = "Darwin" ]'
+        msg: 'e2e harness is macOS-only (drives the app via the accessibility tree)'
+    cmds:
+      - cargo run -- {{.CLI_ARGS}}
+
+  e2e:record:
+    desc: 'Run all e2e tests while recording (artifacts/<slug>.mov per test)'
+    dir: e2e
+    deps:
+      - web
+    preconditions:
+      - sh: '[ "$(uname)" = "Darwin" ]'
+        msg: 'e2e harness is macOS-only (drives the app via the accessibility tree)'
+    cmds:
+      - cargo run -- --record {{.CLI_ARGS}}

@@ -1,0 +1,26 @@
+name: stabilize clip - a Gyroflow-stabilised clip lands on the timeline and redoes on its own
+content_project: e2e-stabilize
+narration:
+  - "Open a fresh chat."
+  - "Pick the content project - its workspace is the timeline editor, with the chat docked beside it."
+  - "Ask to stabilise the GoPro clip. The model returns a Write of ride.timeline.json with a stabilize block on the clip."
+  - "The Write pauses for approval - approving is the precondition for the file landing."
+  - "Approve it."
+  - "The stabilised file lands on the video track as ordinary footage, marked stabilised."
+  - "The agent confirms."
+  - "Select the clip - the inspector opens under the lanes."
+  - "Press Redo stabilisation."
+  - "The clip goes back to draft on disk, so only it renders again."
+  - "The redo prompt reaches the agent, which answers."
+steps:
+  - new_chat
+  - click: { button: "Select project e2e-stabilize" }
+  - send: "stabilise the GoPro clip"
+  - wait_for: { button: "Approve", timeout: 30 }
+  - click: { button: "Approve" }
+  - wait_for: { button: "logo.png (stabilised)", timeout: 20 }
+  - wait_for: { text: "Clip stabilised.", timeout: 15 }
+  - click: { button: "logo.png (stabilised)" }
+  - click: { button: "Redo stabilisation" }
+  - wait_for: { file: "e2e/artifacts/home/projects/e2e-stabilize/ride.timeline.json", contains: '"status": "draft"', timeout: 20 }
+  - wait_for: { text: "Stabilisation redone.", timeout: 30 }

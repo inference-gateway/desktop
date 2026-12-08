@@ -1,0 +1,630 @@
+models:
+  - id: openai/gpt-4o
+    object: model
+    owned_by: openai
+    served_by: openai
+    modalities: { input: [text, image], output: [text] }
+  - id: anthropic/claude-sonnet-4-5
+    object: model
+    owned_by: anthropic
+    served_by: anthropic
+    modalities: { input: [text, image], output: [text] }
+  - id: openai/gpt-image-2
+    object: model
+    owned_by: openai
+    served_by: openai
+    modalities: { input: [text, image], output: [image] }
+
+fallback:
+  content: "Done."
+
+scenarios:
+  # The runner turns on the CLI's next-step suggestion for every test. Its
+  # request quotes the dialog after "Recent conversation:", so these two must
+  # come first or the prompt's own scenario would answer it. The catch-all
+  # empty reply is dropped by the CLI, so other tests show no suggestion.
+  - name: next-step-suggestion
+    match: '(?s)^Recent conversation:.*suggest my next step'
+    turns:
+      - content: "Run the test suite next"
+
+  - name: no-next-step-suggestion
+    match: '^Recent conversation:'
+    turns:
+      - content: ""
+
+  - name: suggest-next-step
+    match: '(?i)suggest my next step'
+    turns:
+      - content: "Here is the plan."
+
+  # Answers only on the model the seeded model agent's front matter fixes
+  # (e2e/src/driver.rs AGENT_MODEL), so the reply proves the CLI ran the
+  # agent chat on it instead of the app's default model. The mock matches the
+  # request body's model, which arrives without its provider prefix.
+  - name: reply-to-message
+    match: '(?s)^\[Replying to message: .*\]\s+make it shorter'
+    turns:
+      - content: "Shortened the message you replied to."
+
+  - name: agent-own-model
+    model: claude-sonnet-4-5
+    match: '(?i)which model are you running on'
+    turns:
+      - content: "Answered on the agent's own model."
+
+  # The reply after a plain chat switched to an agent, distinct from the
+  # fallback its first message got.
+  - name: after-agent-switch
+    match: '(?i)who answers now'
+    turns:
+      - content: "The switched agent answers."
+
+  # A room member's turn quotes the post it got, its mention written without
+  # the @, so the room view shows the member's answer under the user's post.
+  - name: room-member-answer
+    match: '(?i)check the release notes'
+    turns:
+      - content: "The release notes look good."
+
+  # A member's answer streams slowly, so the room shows it at work long enough
+  # to stop it from the header (used by room-stop-member).
+  - name: room-member-slow
+    match: '(?i)write a long story'
+    turns:
+      - chunk_size: 16
+        delay_ms: 400
+        content: |
+          Once upon a time, in a repository far away, a reviewer was asked for a
+          story. It began slowly, one line at a time, so that anyone watching
+          the room would see it at work. The story had a beginning, where the
+          build was green. It had a middle, where a flaky test appeared on a
+          Friday afternoon. And it would have had an end, with the test fixed
+          and the release cut, had nobody stopped it. But this story streams on
+          purpose, chunk by chunk, for as long as it takes someone to press
+          the stop button beside the reviewer's name, and then it ends there.
+
+  - name: write-approved
+    match: '(?i)create a file named approved\.txt'
+    turns:
+      - tool_calls:
+          - { name: Write, args: { file_path: "approved.txt", content: "hello from e2e" } }
+      - content: "The file was written."
+
+  # A user rejection ends the agent loop (CLI issue #786), so a denied tool
+  # call never reaches a follow-up turn - the run finishes right after the
+  # denial result.
+  - name: write-denied
+    match: '(?i)create a file named denied\.txt'
+    turns:
+      - tool_calls:
+          - { name: Write, args: { file_path: "denied.txt", content: "should never land" } }
+
+  # A Write that pauses at approval, so the run can be stopped before the
+  # call ever runs (used by stop-pending-tool).
+  - name: write-stopped
+    match: '(?i)create a file named stopped\.txt'
+    turns:
+      - tool_calls:
+          - name: Write
+            args:
+              file_path: "stopped.txt"
+              content: "should never land"
+      - content: "The file was written."
+
+  # A Write that pauses at approval, so the chat is still running when the
+  # CLI is restarted (used by restart-stops-chat).
+  - name: write-restarted
+    match: '(?i)create a file named restarted\.txt'
+    turns:
+      - tool_calls:
+          - name: Write
+            args:
+              file_path: "restarted.txt"
+              content: "should never land"
+      - content: "The file was written."
+
+  # Plan mode: the agent submits its plan and the run stops at the plan
+  # card. An accepted plan runs in a fresh session that the CLI opens with
+  # its plan execution prompt, answered by plan-executed.
+  - name: plan-requested
+    match: '(?i)plan a file named planned\.txt'
+    turns:
+      - tool_calls:
+          - name: RequestPlanApproval
+            args:
+              title: "Write planned.txt"
+              plan: "## Changes\n\n- Write planned.txt with a greeting"
+
+  - name: plan-executed
+    match: '(?i)the plan has been approved'
+    turns:
+      - tool_calls:
+          - name: Write
+            args:
+              file_path: "planned.txt"
+              content: "written from the plan"
+      - content: "The plan is done."
+
+  - name: todo-times
+    match: '(?i)plan the release notes'
+    turns:
+      - tool_calls:
+          - name: TodoWrite
+            args:
+              todos:
+                - { id: "1", content: "Gather the changes", status: "in_progress" }
+                - { id: "2", content: "Write the notes", status: "pending" }
+      - tool_calls:
+          - name: TodoWrite
+            args:
+              todos:
+                - { id: "1", content: "Gather the changes", status: "completed" }
+                - { id: "2", content: "Write the notes", status: "in_progress" }
+      - content: "Notes planned."
+
+  - name: todo-batched-with-write
+    match: '(?i)plan and create a file named todo-batch\.txt'
+    turns:
+      - tool_calls:
+          - { name: TodoWrite, args: { todos: [{ content: "Write todo-batch.txt", status: "in_progress" }] } }
+          - { name: Write, args: { file_path: "todo-batch.txt", content: "batched with a todo" } }
+      - content: "Todo and file done."
+
+  - name: title-card
+    match: '(?i)add a title card'
+    turns:
+      - tool_calls:
+          - name: Write
+            args:
+              file_path: "title-card.timeline.json"
+              content: |
+                {
+                  "version": 1,
+                  "duration": 20,
+                  "tracks": [
+                    { "id": "video", "kind": "video", "clips": [{ "id": "v1", "src": "media/demo.mov", "start": 0, "end": 20 }] },
+                    { "id": "cards", "kind": "overlay", "clips": [{ "id": "o1", "src": "media/o1-title.mov", "html": "cards/o1-title.html", "start": 0, "end": 3 }] }
+                  ]
+                }
+      - content: "Title card added."
+
+  - name: captions
+    match: '(?i)add captions'
+    turns:
+      - tool_calls:
+          - name: Write
+            args:
+              file_path: "captions.timeline.json"
+              content: |
+                {
+                  "version": 1,
+                  "duration": 20,
+                  "tracks": [
+                    { "id": "video", "kind": "video", "clips": [{ "id": "v1", "src": "media/demo.mov", "start": 0, "end": 20 }] },
+                    { "id": "captions", "kind": "captions", "style": "classic", "clips": [{ "id": "c1", "start": 0, "end": 4.5, "text": "First we open the settings panel." }] }
+                  ]
+                }
+      - content: "Captions added."
+
+  - name: avatar-clip
+    match: '(?i)talking avatar'
+    turns:
+      - tool_calls:
+          - name: Write
+            args:
+              file_path: "intro.timeline.json"
+              content: |
+                {
+                  "version": 1,
+                  "duration": 5,
+                  "source_audio": "mute",
+                  "tracks": [
+                    { "id": "video", "kind": "video", "clips": [{ "id": "s1-avatar", "src": "media/logo.png", "start": 0, "end": 5, "avatar": "presenter", "voice_sample": "eden.wav", "status": "done" }] },
+                    { "id": "voice", "kind": "audio", "voice_sample": "eden.wav", "clips": [{ "id": "s1", "start": 0, "end": 5, "text": "Hi, welcome to the demo.", "voice_sample": "eden.wav", "status": "draft" }] }
+                  ]
+                }
+      - content: "Avatar clip placed."
+
+  - name: stabilize-clip
+    match: '(?i)stabilise the gopro clip'
+    turns:
+      - tool_calls:
+          - name: Write
+            args:
+              file_path: "ride.timeline.json"
+              content: |
+                {
+                  "version": 1,
+                  "duration": 5,
+                  "tracks": [
+                    { "id": "video", "kind": "video", "clips": [{ "id": "v1", "src": "media/logo.png", "start": 0, "end": 5, "status": "done", "stabilize": { "source": "media/logo.png", "preset": { "version": 2, "stabilization": { "fov": 1.2, "max_zoom": 130, "horizon_lock_amount": 0 } } } }] }
+                  ]
+                }
+      - content: "Clip stabilised."
+
+  - name: restabilize-clip
+    match: '(?i)redo only the stabilisation'
+    turns:
+      - content: "Stabilisation redone."
+
+  - name: revert-setup
+    match: '(?i)set up the timeline'
+    turns:
+      - tool_calls:
+          - name: Write
+            args:
+              file_path: "revert.timeline.json"
+              content: |
+                {
+                  "version": 1,
+                  "duration": 12,
+                  "tracks": [
+                    { "id": "video", "kind": "video", "clips": [{ "id": "v1", "src": "media/base.mov", "start": 0, "end": 12 }] }
+                  ]
+                }
+      - content: "Timeline set up."
+
+  - name: revert-captions
+    match: '(?i)write the captions track'
+    turns:
+      - tool_calls:
+          - name: Write
+            args:
+              file_path: "revert.timeline.json"
+              content: |
+                {
+                  "version": 1,
+                  "duration": 12,
+                  "tracks": [
+                    { "id": "video", "kind": "video", "clips": [{ "id": "v1", "src": "media/final.mov", "start": 0, "end": 12 }] },
+                    { "id": "captions", "kind": "captions", "style": "classic", "clips": [{ "id": "c1", "start": 0, "end": 4.5, "text": "First we open the settings panel." }] }
+                  ]
+                }
+      - content: "Captions added."
+
+  - name: keyframe-zoom
+    match: '(?i)add a slow zoom'
+    turns:
+      - tool_calls:
+          - name: Write
+            args:
+              file_path: "keyframe-zoom.timeline.json"
+              content: |
+                {
+                  "version": 1,
+                  "duration": 20,
+                  "tracks": [
+                    { "id": "video", "kind": "video", "clips": [{ "id": "v1", "src": "media/demo.mov", "start": 0, "end": 20, "keys": { "scale": [{ "t": 0, "v": 1 }, { "t": 6, "v": 1.4 }] } }] }
+                  ]
+                }
+      - content: "Slow zoom added."
+
+  - name: missing-music
+    match: '(?i)put the music under the video'
+    turns:
+      - tool_calls:
+          - name: Write
+            args:
+              file_path: "main.timeline.json"
+              content: |
+                {
+                  "version": 1,
+                  "duration": 10,
+                  "tracks": [
+                    { "id": "audio", "kind": "audio", "clips": [{ "id": "a1", "src": "media/music.mp3", "start": 0, "end": 10 }] }
+                  ]
+                }
+      - content: "Music added."
+
+  - name: clip-volume
+    match: '(?i)duck the music bed'
+    turns:
+      - tool_calls:
+          - name: Write
+            args:
+              file_path: "main.timeline.json"
+              content: |
+                {
+                  "version": 1,
+                  "duration": 10,
+                  "tracks": [
+                    { "id": "audio", "kind": "audio", "clips": [{ "id": "a1", "src": "media/bed.mp3", "start": 0, "end": 10, "volume": 0.5 }] }
+                  ]
+                }
+      - content: "Music ducked."
+
+  - name: colour-grade
+    match: '(?i)grade this recording'
+    turns:
+      - tool_calls:
+          - name: Write
+            args:
+              file_path: "colour-grade.timeline.json"
+              content: |
+                {
+                  "version": 1,
+                  "duration": 20,
+                  "grade": { "contrast": 1.05, "saturation": 0.85, "lut": "media/teal-orange.cube", "intensity": 0.8 },
+                  "tracks": [
+                    { "id": "video", "kind": "video", "clips": [{ "id": "v1", "src": "media/demo.mov", "start": 0, "end": 20, "grade": { "brightness": 1.15, "contrast": 1.25 } }] }
+                  ]
+                }
+      - content: "Grade applied."
+
+  - name: missing-music-restore
+    match: '(?i)restore the music file'
+    turns:
+      - tool_calls:
+          - { name: Write, args: { file_path: "media/music.mp3", content: "e2e music" } }
+      - content: "Music restored."
+
+  - name: multi-tool
+    match: '(?i)inspect the project and write a summary'
+    turns:
+      - tool_calls:
+          - { name: Read, args: { file_path: "Cargo.toml" } }
+          - { name: Read, args: { file_path: "tauri.conf.json" } }
+      - tool_calls:
+          - { name: Write, args: { file_path: "summary.txt", content: "two files inspected" } }
+      - content: "Summary written."
+
+  - name: ask-user-question
+    match: '(?i)ask me which language'
+    turns:
+      - tool_calls:
+          - name: AskUserQuestion
+            args:
+              questions:
+                - header: Language
+                  question: "Which language should the service use?"
+                  options:
+                    - { label: "Rust (Recommended)", description: "Matches the backend" }
+                    - { label: Go, description: "Matches the CLI" }
+                  multiSelect: false
+      - content: "Thanks, noted your choice."
+
+  - name: a2a-query-agent
+    match: '(?i)what agents.*available'
+    turns:
+      - tool_calls:
+          - { name: A2A_QueryAgent, args: { agent_url: "http://localhost:8085" } }
+      - content: "The documentation-agent is available via A2A."
+
+  # A picture the CLI's ImageGeneration tool makes through the mock gateway's
+  # images endpoint: an image in the transcript with no screen capture, which
+  # macOS only allows an app it granted Screen Recording (used by resend-prompt).
+  - name: image-tool
+    match: '(?i)draw a picture with the image tool'
+    turns:
+      - tool_calls:
+          - { name: ImageGeneration, args: { prompt: "a cat" } }
+      - content: "The picture is ready."
+
+  - name: image-generation
+    match: '(?i)generate an image'
+    turns:
+      - content: |
+          # Generated Image
+
+          Here is your generated image:
+
+          ![Generated image](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==)
+
+  # One scenario for every "create a file named sN.txt" prompt (N = 1-9). Each
+  # matched session pauses at the Write approval, so several can be live at once
+  # (used by the 5-in-parallel e2e test).
+  - name: write-parallel
+    match: '(?i)create a file named s\d\.txt'
+    turns:
+      - tool_calls:
+          - { name: Write, args: { file_path: "s.txt", content: "parallel" } }
+      - content: "Parallel file written."
+
+  - name: computer-use
+    match: '(?i)click the button on screen'
+    turns:
+      - tool_calls:
+          - { name: Computer, args: { action: cursor } }
+      - tool_calls:
+          - { name: Computer, args: { action: click, x: 640, y: 360 } }
+      - content: "Clicked."
+
+  # RecordStart holds the headless run open (a background job), so the stop
+  # request reaches the same process as a user_message (used by
+  # agent-recording).
+  - name: agent-recording
+    match: '(?i)record the demo region'
+    turns:
+      - tool_calls:
+          - { name: RecordStart, args: { mode: region, region: { x: 100, y: 100, width: 400, height: 300 } } }
+      - content: "Recording the demo region."
+
+  - name: agent-recording-stop
+    match: '(?i)stop the recording'
+    turns:
+      - tool_calls:
+          - { name: RecordStop, args: {} }
+      - content: "Recording saved."
+
+  - name: subagent-orchestrator
+    match: '(?i)delegate the fixture survey'
+    turns:
+      - tool_calls:
+          - { name: Agent, args: { description: "Survey the e2e fixtures", label: survey } }
+      - content: "Survey dispatched."
+      - content: "The survey is in."
+
+  - name: subagent-survey
+    match: '(?i)survey the e2e fixtures'
+    turns:
+      - content: "Two fixtures found."
+
+  - name: agent-message-sender
+    match: '(?i)send the docs writer a message'
+    turns:
+      - tool_calls:
+          - { name: Agent, args: { to: e2e-docs-writer, message: "Draft the release notes and report back when they are ready." } }
+      - content: "Message sent to the docs writer."
+      - content: "The docs writer answered."
+
+  - name: agent-message-recipient
+    match: '(?i)\[Message from e2e-sonnet\]'
+    turns:
+      - content: "Release notes drafted."
+
+  - name: reasoning-demo
+    match: '(?i)think out loud'
+    turns:
+      - reasoning: "Let me work through this step by step. First I weigh the options, then the trade-offs. Therefore the answer is 42."
+        content: "The answer is 42, plainly."
+
+  - name: queue-first
+    match: '(?i)create a file named queue-first\.txt'
+    turns:
+      - tool_calls:
+              - { name: Write, args: { file_path: "queue-first.txt", content: "first" } }
+      - content: "First file written."
+
+  - name: queue-second
+    match: '(?i)create a file named queue-second\.txt'
+    turns:
+      - tool_calls:
+              - { name: Write, args: { file_path: "queue-second.txt", content: "second" } }
+      - content: "Second file written."
+
+  - name: background-job
+    match: '(?i)start a slow background job'
+    turns:
+      - tool_calls:
+          - { name: Bash, args: { command: "sleep 20", detached: true } }
+      - content: "Job started in the background."
+
+  # A background shell that prints before it idles, so its output can be
+  # looked into while it runs (used by background-shell-output).
+  - name: background-shell-output
+    match: '(?i)start a chatty background shell'
+    turns:
+      - tool_calls:
+          - { name: Bash, args: { command: "echo shell-$(expr 40 + 2)-ok; sleep 20", detached: true } }
+      - content: "Shell started in the background."
+
+  # Auto mode runs protected tools without a prompt; a fresh chat is back to
+  # manual approval (used by auto-mode-scoped).
+  - name: write-auto-approve
+    match: '(?i)create a file named auto-approve\.txt'
+    turns:
+      - tool_calls:
+          - { name: Write, args: { file_path: "auto-approve.txt", content: "auto approved" } }
+      - content: "The file was written."
+
+  # One screenful-plus of markdown followed by a Write that pauses at
+  # approval, so a pending approval card sits at the bottom of a long
+  # transcript (used by transcript-overflow).
+  - name: long-transcript
+    match: '(?i)stream a long response and end with a pending write'
+    turns:
+      - content: |
+          # A deliberately long response
+
+          This response exists to fill the transcript far past one screen, so
+          the conversation area has to scroll instead of spilling over the
+          composer.
+
+          ## Section one
+
+          - First point of many
+          - Second point of many
+          - Third point of many
+
+          ## Section two
+
+          A fenced block in the middle of the scroll:
+
+          ```rust
+          fn long() {
+                  for i in 0..100 {
+                      println!("line {i} of the long transcript");
+                  }
+          }
+          ```
+
+          ## Section three
+
+          Paragraph after paragraph keeps the transcript growing. The pending
+          approval card at the end of this turn is what must stay above the
+          composer - if it lands below it, content is escaping the
+          conversation area.
+
+          ## Section four
+
+          - More bullets to push the page down
+          - Another bullet to push the page down
+          - A third bullet to push the page down
+          - A fourth bullet to push the page down
+
+          ## Section five
+
+          More filler text keeps streaming in. Scroll behaviour, not content,
+          is what this response is testing.
+
+          ## Section six
+
+          - Fill lines keep arriving, one after the other
+          - The transcript keeps growing, one after the other
+          - The page keeps getting longer, one after the other
+          - And there is still more to come, one after the other
+
+          ## Section seven
+
+          Another paragraph of filler text, so the tail of the transcript is
+          well past the fold by the time the tool call lands.
+
+          ## Section eight
+
+          - Still scrolling
+          - Still scrolling
+          - Still scrolling
+          - Still scrolling
+          - Still scrolling
+          - Still scrolling
+
+          ## The end
+
+          Final paragraph before the tool call takes over.
+        tool_calls:
+          - { name: Write, args: { file_path: "long-transcript.txt", content: "end of the long transcript" } }
+      - content: "Written at the end of the long transcript."
+
+  # The agent runs on the mock workspace, so the Computers view has a tile.
+  - name: agent-computers
+    match: '(?i)open the docs on your computer'
+    turns:
+      - content: "The docs are open."
+
+  # A Computer screenshot lands in the transcript as an image (used by
+  # screenshot-thumbnail).
+  - name: screenshot-thumbnail
+    match: '(?i)take a screenshot now'
+    turns:
+      - tool_calls:
+          - { name: Computer, args: { action: screenshot } }
+      - content: "Screenshot taken."
+
+  # A draft lands in the chat's artifacts for the user to review before the
+  # final export (used by artifacts-draft-review).
+  # A file the session produces into the mock daemon's artifacts folder, the
+  # only artifacts a mock session lists (used by artifacts).
+  - name: notes-artifact
+    match: '(?i)export the release notes as an artifact'
+    turns:
+      - tool_calls:
+          - { name: Bash, args: { command: "mkdir -p ~/.infer/mock-artifacts && printf '# Release notes\\n' > ~/.infer/mock-artifacts/release-notes.md" } }
+      - content: "The release notes are in Artifacts."
+
+  - name: draft-review
+    match: '(?i)export a draft for review'
+    turns:
+      - tool_calls:
+          - { name: Bash, args: { command: "mkdir -p ~/.infer/mock-artifacts && say -o ~/.infer/mock-artifacts/draft-v1.wav --file-format=WAVE --data-format=LEI16@22050 'Draft one'" } }
+      - content: "Draft v1 is in Artifacts. Does it work, or what should change?"

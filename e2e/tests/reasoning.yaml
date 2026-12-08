@@ -1,0 +1,11 @@
+name: reasoning renders a collapsible Thought process block
+narration:
+  - "Open a fresh chat."
+  - "Ask the model to think out loud. The turn carries a reasoning block plus the answer."
+  - "The reasoning renders as a collapsible Thought process block."
+  - "The plain answer renders after it."
+steps:
+  - new_chat
+  - send: "think out loud about the meaning of life"
+  - wait_for: { text: "Thought process", timeout: 30 }
+  - wait_for: { text: "The answer is 42, plainly.", timeout: 20 }
