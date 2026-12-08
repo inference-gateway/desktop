@@ -628,3 +628,10 @@ scenarios:
       - tool_calls:
           - { name: Bash, args: { command: "mkdir -p ~/.infer/mock-artifacts && say -o ~/.infer/mock-artifacts/draft-v1.wav --file-format=WAVE --data-format=LEI16@22050 'Draft one'" } }
       - content: "Draft v1 is in Artifacts. Does it work, or what should change?"
+
+  # infer agents suggest asks for a description and instructions as one JSON
+  # object (agent-suggest).
+  - name: agent-suggest
+    match: '(?i)propose a markdown agent named'
+    turns:
+      - content: '{"description": "Tests what it is handed and reports what broke.", "instructions": "You are the team tester. Run the suite, then report failures first."}'

@@ -243,6 +243,8 @@ export type ComposerSettings = {
   triggers: Record<string, Record<string, string[]>>;
   status_bar: { enabled: boolean; indicators: Record<string, boolean> };
 };
+/** What `infer agents suggest` proposed for a new agent: description and instructions only with a role. */
+export type AgentSuggestion = { name: string; description: string; instructions: string };
 /** A Markdown agent (`<name>.md` in one of the agent dirs): frontmatter profile plus its instructions. */
 export type MarkdownAgent = {
   name: string;
@@ -783,6 +785,7 @@ export const api = {
   saveRoomRouter: (router: RouterSettings) => invoke<void>("save_room_router", { router }),
   listRoomAgents: () => invoke<RoomAgent[]>("list_room_agents"),
   createAgentFromRole: (agent: MarkdownAgent) => invoke<MarkdownAgent>("create_agent_from_role", { agent }),
+  suggestAgent: (role: string, name: string) => invoke<AgentSuggestion>("suggest_agent", { role, name }),
   listHistory: (project: string | null) => invoke<string[]>("list_history", { project }),
   listShortcuts: () => invoke<Shortcut[]>("list_shortcuts"),
   mcpStatus: () => invoke<McpStatus>("mcp_status"),

@@ -1,0 +1,35 @@
+name: agents - the editor's wands write a description and instructions for a role
+narration:
+  - "Switch the sidebar to the Agents filter."
+  - "Start a new agent."
+  - "Name it e2e-suggested."
+  - "Give it the tester role - the wands beside Description and Instructions wake up."
+  - "Ask for a description - infer agents suggest asks the model for one written for the role."
+  - "Ask for instructions the same way."
+  - "Save it."
+  - "The agent is selected."
+  - "The saved file holds the suggested description and instructions."
+steps:
+  - click:
+      button: "Filter agents"
+  - click:
+      button: "New agent"
+  - type: "e2e-suggested"
+  - type: "tester"
+  - click:
+      button: "Suggest a description"
+  - click:
+      button: "Suggest instructions"
+  - click:
+      button: "Save agent"
+  - wait_for:
+      button: "Leave agent e2e-suggested"
+      timeout: 15
+  - wait_for:
+      file: "e2e/artifacts/home/.infer/agents/e2e-suggested.md"
+      contains: "description: Tests what it is handed and reports what broke."
+      timeout: 5
+  - wait_for:
+      file: "e2e/artifacts/home/.infer/agents/e2e-suggested.md"
+      contains: "Run the suite, then report failures first."
+      timeout: 5
