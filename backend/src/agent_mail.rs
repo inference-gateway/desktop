@@ -5,7 +5,7 @@ use crate::env::{home_dir, mock_mode};
 use crate::markdown_agents::{self, MarkdownAgent};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -30,8 +30,82 @@ const INBOX_KEY_PERMISSIONS: [&str; 11] = [
     "list_entry_read",
 ];
 
-/// The variable the hosted AgentMail MCP server's header reads the inbox key from.
-const INBOX_KEY_VARIABLE: &str = "AGENTMAIL_API_KEY";
+/// The variable the CLI's SendEmail http provider reads the inbox key from.
+const INBOX_KEY_VARIABLE: &str = "INFER_TOOLS_SEND_EMAIL_HTTP_BEARER_TOKEN";
+
+/// The SendEmail settings that let a computer mail as one inbox through
+/// AgentMail's send endpoint, with the inbox key arriving as the bearer
+/// token. A workspace pod takes them as INFER_* env, this computer as the
+/// send_email section of tools.yaml.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SendEmailSettings {
+    url: String,
+    default_recipient: String,
+    allowed_recipients: Vec<String>,
+}
+
+impl SendEmailSettings {
+    fn for_inbox(agent: &MarkdownAgent, cap: &[String]) -> Self {
+        let inbox = agent.email.trim();
+        let (allowed, _) = effective_allowlist(&agent.allowed_recipients, cap, inbox);
+        let allowed_recipients: Vec<String> = allowed.into_iter().collect();
+        Self {
+            url: format!("{API_BASE}/v0/inboxes/{inbox}/messages/send"),
+            default_recipient: allowed_recipients[0].clone(),
+            allowed_recipients,
+        }
+    }
+
+    pub(crate) fn env(&self) -> BTreeMap<String, String> {
+        BTreeMap::from([
+            ("INFER_TOOLS_SEND_EMAIL_ENABLED".into(), "true".into()),
+            ("INFER_TOOLS_SEND_EMAIL_PROVIDER".into(), "http".into()),
+            ("INFER_TOOLS_SEND_EMAIL_HTTP_URL".into(), self.url.clone()),
+            (
+                "INFER_TOOLS_SEND_EMAIL_DEFAULT_RECIPIENT".into(),
+                self.default_recipient.clone(),
+            ),
+            (
+                "INFER_TOOLS_SEND_EMAIL_ALLOWED_RECIPIENTS".into(),
+                self.allowed_recipients.join(","),
+            ),
+        ])
+    }
+
+    pub(crate) fn section(&self) -> serde_norway::Value {
+        json_to_yaml(json!({
+            "enabled": true,
+            "provider": "http",
+            "default_recipient": self.default_recipient,
+            "allowed_recipients": self.allowed_recipients,
+            "http": {
+                "url": self.url,
+                "bearer_token": format!("${{{INBOX_KEY_VARIABLE}}}"),
+            },
+        }))
+    }
+}
+
+fn json_to_yaml(value: serde_json::Value) -> serde_norway::Value {
+    serde_norway::to_value(value).unwrap_or(serde_norway::Value::Null)
+}
+
+/// Writes `settings` into every workspace `names` lists, as the pod daemon's
+/// env, so the next machine of that workspace can mail.
+fn give_workspaces_send_email(
+    names: &[String],
+    settings: &SendEmailSettings,
+) -> Result<(), String> {
+    for config in crate::compute::workspace_settings::workspace_configs() {
+        if !names.contains(&config.name) {
+            continue;
+        }
+        let mut config = config;
+        config.env.extend(settings.env());
+        crate::compute::workspace_settings::save_workspace(config.clone(), Some(config.name))?;
+    }
+    Ok(())
+}
 
 #[derive(Deserialize)]
 struct Inbox {
@@ -408,11 +482,14 @@ fn kubernetes_workspace(name: &str) -> Vec<String> {
         .collect()
 }
 
-/// Mints a key scoped to agent `name`'s inbox with its owner key and keeps it
-/// as a secret for AGENTMAIL_API_KEY. A new secret goes to the agent's
-/// Kubernetes workspace, an existing one keeps its assignments.
+/// Mints a key scoped to agent `name`'s inbox with its owner key, keeps it as
+/// the bearer-token secret and writes the SendEmail settings where the agent's
+/// computer reads them: the Kubernetes workspace's env, or this computer's
+/// tools.yaml. An existing secret keeps its workspace assignments.
 /// ponytail: a re-save leaves the previous inbox key alive in AgentMail until
 /// revoked there. Store key ids and revoke them here if that bites.
+/// shortcut: tools.yaml holds one inbox, so the last local agent saved wins.
+/// Split it per agent when two local agents need inboxes.
 fn save_inbox_secret_blocking(name: &str, owner_key: &str) -> Result<InboxSecret, String> {
     let (dirs, home) = (markdown_agents::agent_dirs(), home_dir());
     let agent = mail_agent_in(&dirs, name)
@@ -429,15 +506,23 @@ fn save_inbox_secret_blocking(name: &str, owner_key: &str) -> Result<InboxSecret
         .into_iter()
         .find(|secret| secret.label == label);
     let is_new = existing.is_none();
-    let secret = existing.unwrap_or_else(|| Secret {
+    let workspaces = kubernetes_workspace(&agent.workspace);
+    let mut secret = existing.unwrap_or_else(|| Secret {
         label: label.clone(),
-        variable: INBOX_KEY_VARIABLE.into(),
-        workspaces: kubernetes_workspace(&agent.workspace),
+        workspaces: workspaces.clone(),
         ..Secret::default()
     });
+    secret.variable = INBOX_KEY_VARIABLE.into();
+    secret.computer = secret.computer || workspaces.is_empty();
     secrets::check(&secret, is_new)?;
     let key = mail(&owner_key).mint_inbox_key(agent.email.trim(), &label)?;
     let failures = secrets::save_blocking(secret.clone(), key, is_new)?;
+    let settings = SendEmailSettings::for_inbox(&agent, &config::agent_mail_cap_in(&home));
+    if workspaces.is_empty() {
+        config::save_send_email_in(&home, settings.section())?;
+    } else {
+        give_workspaces_send_email(&workspaces, &settings)?;
+    }
     Ok(InboxSecret {
         label,
         workspaces: secret.workspaces,
@@ -473,6 +558,55 @@ mod tests {
     use super::*;
     use crate::env::infer_dir_in;
     use crate::test_support::TempDir;
+
+    #[test]
+    fn send_email_settings_point_a_computer_at_the_agents_inbox() {
+        let agent = MarkdownAgent {
+            email: " Shopper@agentmail.to ".into(),
+            allowed_recipients: strings(&["me@example.com", "other@agentmail.to"]),
+            ..MarkdownAgent::default()
+        };
+        let settings = SendEmailSettings::for_inbox(&agent, &[]);
+        let env = settings.env();
+        assert_eq!(env["INFER_TOOLS_SEND_EMAIL_ENABLED"], "true");
+        assert_eq!(env["INFER_TOOLS_SEND_EMAIL_PROVIDER"], "http");
+        assert_eq!(
+            env["INFER_TOOLS_SEND_EMAIL_HTTP_URL"],
+            "https://api.agentmail.to/v0/inboxes/Shopper@agentmail.to/messages/send"
+        );
+        assert_eq!(
+            env["INFER_TOOLS_SEND_EMAIL_DEFAULT_RECIPIENT"],
+            "me@example.com"
+        );
+        assert_eq!(
+            env["INFER_TOOLS_SEND_EMAIL_ALLOWED_RECIPIENTS"],
+            "me@example.com,other@agentmail.to"
+        );
+        let section = settings.section();
+        assert_eq!(section["enabled"].as_bool(), Some(true));
+        assert_eq!(
+            section["http"]["bearer_token"].as_str(),
+            Some("${INFER_TOOLS_SEND_EMAIL_HTTP_BEARER_TOKEN}")
+        );
+        assert_eq!(
+            section["allowed_recipients"].as_sequence().map(Vec::len),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn an_agent_without_recipients_can_only_mail_itself() {
+        let agent = MarkdownAgent {
+            email: "shopper@agentmail.to".into(),
+            ..MarkdownAgent::default()
+        };
+        let settings = SendEmailSettings::for_inbox(&agent, &[]);
+        assert_eq!(settings.default_recipient, "shopper@agentmail.to");
+        assert_eq!(
+            settings.allowed_recipients,
+            strings(&["shopper@agentmail.to"])
+        );
+    }
 
     #[test]
     fn an_inbox_secret_is_labelled_for_kubernetes() {

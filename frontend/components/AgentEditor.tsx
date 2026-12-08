@@ -135,8 +135,8 @@ export function AgentEditor() {
       const saved = await api.saveInboxSecret(existing.name, emailKey.trim());
       setInboxNotice(
         saved.workspaces.length > 0
-          ? `Saved as the secret ${saved.label} for workspace ${saved.workspaces.join(", ")}. Restart the CLI so the daemon loads it.`
-          : `Saved as the secret ${saved.label}. Assign it to the agent's computer under Settings > Secrets.`,
+          ? `Saved as the secret ${saved.label}. Workspace ${saved.workspaces.join(", ")} mails as this inbox through SendEmail from its next machine.`
+          : `Saved as the secret ${saved.label}. This computer mails as this inbox through SendEmail. Restart the CLI so it loads it.`,
       );
       if (saved.failures.length > 0) setError(`Not every cluster took the inbox key: ${saved.failures.join("; ")}`);
     } catch (e) {
@@ -481,7 +481,7 @@ export function AgentEditor() {
               disabled={!existing?.email.trim() || savingInbox}
               title={
                 existing?.email.trim()
-                  ? "Mint a key that can only use this inbox and keep it as AGENTMAIL_API_KEY for the agent's computer"
+                  ? "Mint a key that can only use this inbox and set up the agent's computer to mail through the SendEmail tool"
                   : "Save the agent with its inbox address first"
               }
               onClick={saveInboxSecret}
@@ -510,7 +510,8 @@ export function AgentEditor() {
             Comma-separated addresses or domains the agent may mail - with none it can only mail itself, and
             agent_mail.allowed_recipients in config.yaml caps every agent. The address travels with the agent's file,
             the API key stays in the credential store and never in the file. The inbox key saved as a secret can only
-            use this inbox, so the agent's computer never holds the API key.
+            use this inbox, so the agent's computer never holds the API key. An agent whose file lists tools must
+            include SendEmail in it.
           </span>
         </div>
 
