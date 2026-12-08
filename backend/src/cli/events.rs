@@ -559,7 +559,11 @@ impl AgentParser {
             .get("usage")
             .filter(|u| u.as_array().is_some_and(|l| !l.is_empty()))
         {
-            return Some(usage_event(Some(usage), None, &mut self.last_total_input));
+            return Some(usage_event(
+                Some(usage),
+                state.get("sessionStats"),
+                &mut self.last_total_input,
+            ));
         }
         if let Some(tasks) = state.get("backgroundTasks") {
             let running = tasks.get("running").and_then(|v| v.as_u64()).unwrap_or(0);
@@ -1033,6 +1037,26 @@ mod tests {
                 last_input: 640,
                 ..
             }
+        ));
+    }
+
+    #[test]
+    fn test_parse_state_usage_reads_the_session_stats_beside_it() {
+        let (events, _) = parse_all(&[
+            r#"{"type":"STATE_DELTA","delta":[{"op":"add","path":"/sessionStats","value":{"totalToolCalls":7,"cost":0.0412,"contextWindow":128000}},{"op":"add","path":"/usage","value":[{"model":"m","inputTokens":4821,"outputTokens":310,"cachedInputTokens":3100}]}]}"#,
+        ]);
+        assert_eq!(events.len(), 1);
+        assert!(matches!(
+            &events[0],
+            AgentEvent::TokenUsage {
+                input: 4821,
+                output: 310,
+                cached_read: 3100,
+                total_tool_calls: 7,
+                context_window: 128000,
+                cost,
+                ..
+            } if (*cost - 0.0412).abs() < f64::EPSILON
         ));
     }
 

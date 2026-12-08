@@ -600,6 +600,36 @@ test("loadHistory rebuilds user/assistant/tool items from the thread's snapshot"
   expect(s.items[2]).toMatchObject({ output: expect.stringContaining("Success") });
 });
 
+test("loadHistory keeps the usage the daemon sent and counts the tool rows it rebuilds", () => {
+  const withUsage = chatReducer(
+    initialChatState,
+    ev({
+      kind: "TokenUsage",
+      input: 4821,
+      output: 310,
+      cached_read: 3100,
+      total_tool_calls: 0,
+      last_input: 4821,
+      context_window: 128000,
+      cost: 0.04,
+    }),
+  );
+  const messages = [
+    { id: "1", role: "user", content: "hello" },
+    {
+      id: "2",
+      role: "assistant",
+      content: "",
+      toolCalls: [
+        { id: "c1", type: "function", function: { name: "Read", arguments: "{}" } },
+        { id: "c2", type: "function", function: { name: "Bash", arguments: "{}" } },
+      ],
+    },
+  ];
+  const s = chatReducer(withUsage, { type: "loadHistory", messages });
+  expect(s.usage).toMatchObject({ input: 4821, output: 310, cached_read: 3100, total_tool_calls: 2, cost: 0.04 });
+});
+
 test("loadHistory keeps an error the thread reported before its history arrived", () => {
   const errored = chatReducer(initialChatState, ev({ kind: "AgentError", message: "history stayed on workspace k8s" }));
   const s = chatReducer(errored, { type: "loadHistory", messages: [{ id: "1", role: "user", content: "hello" }] });
