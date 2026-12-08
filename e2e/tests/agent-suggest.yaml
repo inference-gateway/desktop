@@ -5,7 +5,9 @@ narration:
   - "Name it e2e-suggested."
   - "Give it the tester role - the wands beside Description and Instructions wake up."
   - "Ask for a description - infer agents suggest asks the model for one written for the role."
-  - "Ask for instructions the same way."
+  - "The description lands."
+  - "Ask for instructions the same way - they keep the shape of the role's template."
+  - "The instructions land."
   - "Save it."
   - "The agent is selected."
   - "The saved file holds the suggested description and instructions."
@@ -18,8 +20,14 @@ steps:
   - type: "tester"
   - click:
       button: "Suggest a description"
+  - wait_for:
+      text: "Description suggested."
+      timeout: 30
   - click:
       button: "Suggest instructions"
+  - wait_for:
+      text: "Instructions suggested."
+      timeout: 30
   - click:
       button: "Save agent"
   - wait_for:

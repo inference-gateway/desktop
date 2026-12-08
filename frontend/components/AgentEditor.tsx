@@ -59,6 +59,7 @@ export function AgentEditor() {
   const [saving, setSaving] = useState(false);
   const [templating, setTemplating] = useState(false);
   const [suggesting, setSuggesting] = useState<SuggestedField | null>(null);
+  const [suggested, setSuggested] = useState<SuggestedField | null>(null);
   const [animatedPick, setAnimatedPick] = useState<FluentEmoji | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [mcpServers, setMcpServers] = useState<string[]>([]);
@@ -153,14 +154,22 @@ export function AgentEditor() {
   const suggest = async (field: SuggestedField) => {
     setSuggesting(field);
     try {
-      const suggested = await api.suggestAgent(field === "name" ? "" : draft.role.trim(), draft.name);
-      set(field, suggested[field]);
+      const answer = await api.suggestAgent(field === "name" ? "" : draft.role.trim(), draft.name);
+      set(field, answer[field]);
+      setSuggested(field);
     } catch (e) {
       setError(String(e));
     } finally {
       setSuggesting(null);
     }
   };
+
+  const suggestedNotice = (field: SuggestedField, text: string) =>
+    suggested === field && (
+      <span aria-live="polite" className="text-[0.72rem] text-muted-foreground">
+        {text}
+      </span>
+    );
 
   const suggestButton = (field: SuggestedField, label: string) => (
     <button
@@ -296,6 +305,7 @@ export function AgentEditor() {
             />
             {!existing && suggestButton("name", "Suggest a name")}
           </div>
+          {suggestedNotice("name", "Name suggested.")}
           <span className="text-[0.72rem] text-muted-foreground/70">
             {agentFolder(existing)}/{draft.name || "<name>"}.md
           </span>
@@ -345,6 +355,7 @@ export function AgentEditor() {
             />
             {suggestButton("description", "Suggest a description")}
           </div>
+          {suggestedNotice("description", "Description suggested.")}
         </div>
 
         <div className="flex flex-col gap-1">
@@ -473,6 +484,7 @@ export function AgentEditor() {
             />
             {suggestButton("instructions", "Suggest instructions")}
           </div>
+          {suggestedNotice("instructions", "Instructions suggested.")}
         </div>
 
         <div className="flex flex-col gap-1">
