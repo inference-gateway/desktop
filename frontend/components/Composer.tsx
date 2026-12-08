@@ -651,9 +651,9 @@ export function Composer() {
         return;
       }
     }
-    if (suggestion && el.value === "" && (e.key === "Tab" || e.key === "Escape")) {
+    if (suggestion && el.value === "" && (e.key === "Tab" || e.key === "ArrowRight" || e.key === "Escape")) {
       e.preventDefault();
-      if (e.key === "Tab") {
+      if (e.key !== "Escape") {
         el.value = suggestion;
         autoGrow(el);
       }

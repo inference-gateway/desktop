@@ -22,6 +22,7 @@ const KEY_TAB: &str = "\u{E004}";
 const KEY_ESCAPE: &str = "\u{E00C}";
 const KEY_UP: &str = "\u{E013}";
 const KEY_DOWN: &str = "\u{E015}";
+const KEY_RIGHT: &str = "\u{E014}";
 
 /// The page half of the driver, run through WebDriver's execute. It finds
 /// elements the way the macOS run reads WebKit's accessibility tree: a name is
@@ -366,6 +367,7 @@ impl AppDriver {
             "up" => KEY_UP,
             "down" => KEY_DOWN,
             "tab" => KEY_TAB,
+            "right" => KEY_RIGHT,
             "escape" => KEY_ESCAPE,
             k if k.chars().count() == 1 && k.is_ascii() => k,
             _ => bail!("unsupported keypress key: {key:?}"),
