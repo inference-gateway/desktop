@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
+import { useFileDrop } from "@/hooks/useFileDrop";
 import { useScreen, WATCHED_POLL_MS } from "@/hooks/useScreen";
 import { computerSummary, type ComputerStatus, type ComputerTile } from "@/lib/computers";
-import type { ComputerResources } from "@/lib/tauri";
+import { api, type ComputerResources } from "@/lib/tauri";
+import { cn } from "@/lib/utils";
+import { useStatusActions } from "@/stores/status";
 import { AgentAvatar } from "./AgentAvatar";
 
 const STATUS_LABEL: Record<ComputerStatus, string> = {
@@ -17,9 +20,12 @@ const STATUS_DOT: Record<ComputerStatus, string> = {
   idle: "bg-muted-foreground/40",
 };
 
+const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
 /**
  * One computer as a tile: its latest screen, whose it is, what it is and the buttons to take it over or delete
- * it. A click on the tile runs `onOpen`, named by `openLabel` where the tile does not open a chat.
+ * it. A click on the tile runs `onOpen`, named by `openLabel` where the tile does not open a chat. A file
+ * dropped on it is sent to that computer's downloads folder, one after another, each reported on the status line.
  */
 export function ComputerCard({
   tile,
@@ -42,8 +48,34 @@ export function ComputerCard({
 }) {
   const screen = useScreen(tile.sessionId, project, tile.status !== "idle", WATCHED_POLL_MS);
   const [deleteArmed, setDeleteArmed] = useState(false);
+  const { setStatus, setError } = useStatusActions();
+  const computer = `${tile.agent.name}'s computer`;
+  const drop = useFileDrop<HTMLDivElement>(async (paths) => {
+    for (const path of paths) {
+      try {
+        const landed = await api.sendFileToComputer(tile.sessionId, project, path);
+        setStatus(`Sent ${landed.name} to ${computer}: ${landed.path}`);
+      } catch (e) {
+        setError(`Failed to send ${fileName(path)} to ${computer}: ${e}`);
+      }
+    }
+  });
   return (
-    <div className="flex flex-col overflow-hidden rounded-lg border border-border bg-card hover:border-primary/60">
+    <div
+      ref={drop.ref}
+      className={cn(
+        "relative flex flex-col overflow-hidden rounded-lg border border-border bg-card hover:border-primary/60",
+        drop.over && "border-dashed border-primary",
+      )}
+    >
+      {drop.over && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-background/80 text-sm font-medium text-primary"
+        >
+          Drop to send to {computer}
+        </div>
+      )}
       <button
         aria-label={openLabel ?? `Open computer ${tile.agent.name}`}
         onClick={onOpen}

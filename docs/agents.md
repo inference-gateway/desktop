@@ -31,6 +31,8 @@ An agent can also get a computer of its own: add the compute under **Settings > 
 
 **Computers** in the top bar shows the latest screen of each such chat side by side. **Take over** on a computer, or in its agent's chat, holds the agent and lets you drive that screen with your own mouse and keyboard - a login, a captcha, a dialog in its way - until **Hand back** lets the agent continue from what it sees. The chat's own computer slides in on the right edge of its transcript: a click on it fills the transcript, another click shrinks it back, and the chevron on its left edge slides it away to a tab that brings it back.
 
+Drop a file from your machine onto a computer's tile, in **Computers** or beside the chat, to send it there: it lands in `~/.infer/artifacts/downloads/` on that computer, local or remote, and the status line names the path, with a `-2` style suffix when the name was taken. A file over the daemon's `max_download_mb` (10 MB unless `~/.infer/daemon.yaml` says otherwise) is refused before it leaves your machine. The agent stages files for you the other way round in `~/.infer/artifacts/uploads/` on its computer, which the chat's **Artifacts** list shows next to the session's own files.
+
 **Settings > Workspaces** lists the machines each workspace has in its cluster, ready or not, and deletes any one of them - a machine that fails to boot shows there as not ready. The chat of a deleted machine starts a new one on its next message.
 
 A chat that already started can move too: **Move to workspace** in its composer sends it to a workspace or brings it back to this computer, between turns.

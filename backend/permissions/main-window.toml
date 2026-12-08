@@ -175,6 +175,7 @@ commands.allow = [
     "list_background_jobs",
     "save_artifact",
     "read_artifact",
+    "send_file_to_computer",
     "clean_machines",
     "delete_machine",
     "screen_control",

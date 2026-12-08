@@ -210,6 +210,94 @@ fn parse_artifact(frame: &Value) -> Option<Result<Vec<u8>, String>> {
     )
 }
 
+/// A file that landed on a session's computer: the name and path it got
+/// there, which may carry a suffix when the name was taken, and its size.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct DeliveredFile {
+    name: String,
+    path: String,
+    size: u64,
+}
+
+/// The `write_download` request that carries one file, base64 encoded, onto
+/// the computer of a session.
+fn write_download_frame(session_id: &str, project_dir: &str, name: &str, data: &str) -> Value {
+    let mut request = session_frame("write_download", session_id, project_dir);
+    request["name"] = json!(name);
+    request["data"] = json!(data);
+    request
+}
+
+/// Where a `download_written` answer says the file landed, or why the
+/// computer refused it. `None` is a frame of another kind.
+fn parse_download_written(frame: &Value) -> Option<Result<DeliveredFile, String>> {
+    if frame["type"] != "download_written" {
+        return None;
+    }
+    if let Some(error) = frame["error"].as_str().filter(|e| !e.is_empty()) {
+        return Some(Err(error.to_owned()));
+    }
+    Some(
+        serde_json::from_value(frame.clone())
+            .map_err(|e| format!("the computer's answer did not say where the file landed: {e}")),
+    )
+}
+
+/// Refuses a file the computer would refuse anyway, before its bytes are
+/// read: a folder, or one over the daemon's download limit.
+fn deliverable(path: &Path, limit: u64) -> Result<u64, String> {
+    let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let name = file_name(path);
+    if meta.is_dir() {
+        return Err(format!("{name} is a folder, drop one file"));
+    }
+    if meta.len() > limit {
+        return Err(format!(
+            "{name} is {:.1} MB, over the {} MB daemon.max_download_mb allows",
+            meta.len() as f64 / (1024.0 * 1024.0),
+            limit / (1024 * 1024)
+        ));
+    }
+    Ok(meta.len())
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// Sends one file from this machine onto the computer a session runs on,
+/// where it lands in `~/.infer/artifacts/downloads/`. Answers where it landed.
+#[tauri::command]
+pub(crate) async fn send_file_to_computer(
+    session_id: String,
+    project: Option<String>,
+    path: String,
+) -> crate::error::Result<DeliveredFile> {
+    use base64::Engine as _;
+    crate::error::blocking(move || {
+        let file = Path::new(&path);
+        deliverable(file, crate::cli::daemon::download_limit())?;
+        let bytes = std::fs::read(file)?;
+        let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+        let project_dir = crate::agent::thread_dir(project.as_deref());
+        let request = write_download_frame(
+            &session_id,
+            &project_dir.to_string_lossy(),
+            &file_name(file),
+            &data,
+        );
+        Ok(ask(
+            crate::cli::daemon::binding,
+            request,
+            ARTIFACT_TIMEOUT,
+            parse_download_written,
+        )??)
+    })
+    .await
+}
+
 /// An artifact is a bare file name, or an absolute path to a media file the
 /// workspace's daemon vets, so a saved one cannot land outside Downloads.
 fn artifact_file_name(name: &str) -> Result<&str, String> {
@@ -740,6 +828,74 @@ mod tests {
         let refused = json!({ "type": "artifact", "error": "too large" });
         assert_eq!(parse_artifact(&refused), Some(Err("too large".into())));
         assert_eq!(parse_artifact(&json!({ "type": "artifacts" })), None);
+    }
+
+    #[test]
+    fn a_file_sent_to_a_computer_travels_as_write_download_and_lands_as_download_written() {
+        assert_eq!(
+            write_download_frame("s1", "/proj", "report.pdf", "cGRm"),
+            json!({ "type": "write_download", "project_dir": "/proj", "id": "s1", "name": "report.pdf", "data": "cGRm" })
+        );
+        let landed = json!({ "type": "download_written", "id": "s1", "name": "report-2.pdf", "path": "/home/agent/.infer/artifacts/downloads/report-2.pdf", "size": 3 });
+        assert_eq!(
+            parse_download_written(&landed),
+            Some(Ok(DeliveredFile {
+                name: "report-2.pdf".into(),
+                path: "/home/agent/.infer/artifacts/downloads/report-2.pdf".into(),
+                size: 3,
+            }))
+        );
+        let refused = json!({ "type": "download_written", "id": "s1", "name": "big.bin", "error": "too large" });
+        assert_eq!(
+            parse_download_written(&refused),
+            Some(Err("too large".into()))
+        );
+        assert_eq!(parse_download_written(&json!({ "type": "artifact" })), None);
+    }
+
+    #[test]
+    fn a_folder_or_a_file_over_the_limit_is_refused_before_it_is_read() {
+        let dir = TempDir::new("deliverable");
+        let small = dir.join("small.bin");
+        std::fs::write(&small, [0u8; 10]).unwrap();
+        assert_eq!(deliverable(&small, 10), Ok(10));
+        let refusal = deliverable(&small, 9).unwrap_err();
+        assert!(
+            refusal.contains("small.bin") && refusal.contains("daemon.max_download_mb"),
+            "{refusal}"
+        );
+        assert!(deliverable(&dir, 10).unwrap_err().contains("folder"));
+        assert!(deliverable(&dir.join("missing"), 10).is_err());
+    }
+
+    #[test]
+    fn the_mock_computer_takes_a_file_in_the_wire_format_the_parser_reads() {
+        let dir = TempDir::new("mock-download");
+        let answer = |name: &str| {
+            crate::cli::daemon_mock::written_download(
+                &dir,
+                &write_download_frame("s", "/p", name, "aGk="),
+            )
+        };
+        let landed = parse_download_written(&answer("note.txt"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(landed.name, "note.txt");
+        assert_eq!(landed.size, 2);
+        assert_eq!(std::fs::read(&landed.path).unwrap(), b"hi");
+        let again = parse_download_written(&answer("note.txt"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            again.name, "note-2.txt",
+            "a taken name gets a suffix, never overwritten"
+        );
+        assert!(
+            parse_download_written(&answer("../escape"))
+                .unwrap()
+                .is_err(),
+            "a path is refused like the daemon refuses it"
+        );
     }
 
     #[test]

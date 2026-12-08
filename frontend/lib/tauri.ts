@@ -158,6 +158,8 @@ export type HubModel = { id: string; downloads: number; likes: number; pipeline_
 export type HubFile = { path: string; size: number };
 export type DownloadedModel = { id: string; path: string; files: number; bytes: number };
 export type Artifact = { name: string; size: number; modified_at: string };
+/** A file that landed on a session's computer: the name and path it got there and its size. */
+export type DeliveredFile = { name: string; path: string; size: number };
 /** An open GitHub issue of the project, as the `#` menu offers it. */
 export type Issue = { number: number; title: string; state: string };
 
@@ -865,6 +867,8 @@ export const api = {
     invoke<string>("save_artifact", { sessionId, project, name }),
   readArtifact: (sessionId: string, project: string | undefined, name: string) =>
     invoke<ArrayBuffer>("read_artifact", { sessionId, project, name }),
+  sendFileToComputer: (sessionId: string, project: string | undefined, path: string) =>
+    invoke<DeliveredFile>("send_file_to_computer", { sessionId, project, path }),
   cleanMachines: (sessions: { id: string; project?: string }[]) => invoke<number>("clean_machines", { sessions }),
   deleteMachine: (session: { id: string; project?: string }) => invoke<boolean>("delete_machine", { session }),
   screenFrame: (sessionId: string, project?: string, have?: string) =>
