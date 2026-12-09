@@ -192,6 +192,7 @@ commands.allow = [
     "compute_supported",
     "detect_clusters",
     "check_workspace",
+    "prepull_workspace_image",
     "workspace_machines",
     "delete_workspace_machine",
     "default_workspace_image",

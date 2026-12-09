@@ -357,6 +357,7 @@ pub fn run() {
             cli::compute::compute_supported,
             compute::workspace_settings::detect_clusters,
             compute::workspace_settings::check_workspace,
+            compute::workspace_settings::prepull_workspace_image,
             compute::workspace_settings::workspace_machines,
             compute::workspace_settings::delete_workspace_machine,
             compute::workspace_settings::default_workspace_image,
