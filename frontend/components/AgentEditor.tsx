@@ -174,6 +174,9 @@ export function AgentEditor() {
   const suggestButton = (field: SuggestedField, label: string) => (
     <button
       type="button"
+      // Not a tab stop, so tabbing through the editor goes field to field
+      // (instructions tab into the email fields, e.g. agent-editor.yaml).
+      tabIndex={-1}
       aria-label={label}
       title={field === "name" || draft.role.trim() ? `${label} with infer agents suggest` : "Type a role first"}
       disabled={suggesting !== null || (field !== "name" && !draft.role.trim())}
