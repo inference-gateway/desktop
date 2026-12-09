@@ -232,17 +232,20 @@ impl AppDriver {
         Ok(value.as_str().unwrap_or_default().to_string())
     }
 
-    /// Sidebar prompt inputs (e.g. "New project") auto-focus when revealed but
-    /// aren't reliably reachable by AX path across macOS versions (unlike the
-    /// composer text area). Type into the focused element via keystroke, then
-    /// commit with Return. The caller verifies the result with a `wait_for`.
+    /// Writes `text` into the focused field, then commits with Return. The
+    /// field's value is set through AX, and typed by keystroke only when no
+    /// text field has focus: System Events drops characters from a long
+    /// keystroke. The caller verifies the result with a `wait_for`.
     pub fn type_text(&self, text: &str) -> Result<()> {
         std::thread::sleep(INPUT_FOCUS_SETTLE);
-        let script = format!(
-            "tell application \"System Events\"\nkeystroke \"{msg}\"\nend tell",
-            msg = escape(text),
-        );
-        osascript(&script).map_err(|e| anyhow!("typing {text:?}: {}", e))?;
+        let set = self.ax.ask("focused_set", json!({ "text": text }));
+        if set.ok().and_then(|v| v.as_str().map(|s| s == text)) != Some(true) {
+            let script = format!(
+                "tell application \"System Events\"\nkeystroke \"{msg}\"\nend tell",
+                msg = escape(text),
+            );
+            osascript(&script).map_err(|e| anyhow!("typing {text:?}: {}", e))?;
+        }
         osascript("tell application \"System Events\"\nkey code 36\nend tell")
             .map(|_| ())
             .map_err(|e| anyhow!("committing {text:?}: {}", e))
