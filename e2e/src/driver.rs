@@ -354,12 +354,13 @@ impl AppDriver {
 
     /// Send a single keystroke to the composer - a named key by AX key code,
     /// or any single ASCII character. Used by e2e tests that need to exercise
-    /// keyboard shortcuts (ArrowUp/Down, Tab, Escape, letter keys).
+    /// keyboard shortcuts (ArrowUp/Down/Right, Tab, Escape, letter keys).
     pub fn keypress(&self, key: &str) -> Result<()> {
         let stroke = match key {
             "up" => "keystroke (key code 126)".to_string(),
             "down" => "keystroke (key code 125)".to_string(),
             "tab" => "keystroke (key code 48)".to_string(),
+            "right" => "keystroke (key code 124)".to_string(),
             "escape" => "keystroke (key code 53)".to_string(),
             k if k.chars().count() == 1 => format!("keystroke \"{}\"", escape(k)),
             _ => bail!("unsupported keypress key: {key:?}"),

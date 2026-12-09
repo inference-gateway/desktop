@@ -56,6 +56,8 @@ With this file `@` keeps the files and agents and `^` takes over the issues, whi
 
 Arrow keys recall history: ArrowUp brings back your previous prompts, ArrowDown walks forward and returns to your draft. When a prompt is queued (below), ArrowUp returns the queued prompt to the composer instead, so you can edit it.
 
+After an assistant turn, the empty composer may show a next-step suggestion as ghost text. Tab or ArrowRight accepts it into the composer without sending, the same keys as the CLI's chat, and typing or Escape dismisses it.
+
 Snippets are the chips under the composer: each inserts a prepared prompt, such as the default _Init AGENTS.md_ or _Work on issue_. You edit their labels and prompts under **Settings > Snippets**, and reset one or all of them to the defaults there.
 
 **Voice input** is the mic button in the composer. It records your microphone, shows the words as it hears them, and puts the transcript in the composer when you stop. The gateway transcribes it with its local whisper model (`local/whisper-tiny`), so nothing leaves the computer. It is disabled while the agent is running or when the microphone permission is missing. Right after the gateway first starts, it may still be downloading the model - the composer says so, and the next try works.
