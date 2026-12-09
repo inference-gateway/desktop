@@ -795,7 +795,7 @@ pub(crate) async fn check_workspace(
 }
 
 /// Pulls a Kubernetes workspace's image on every node of its cluster through
-/// `infer workspaces prepull`, forwarding each node's pull state as a line.
+/// `infer workspaces oci pull`, forwarding each node's pull state as a line.
 #[tauri::command]
 pub(crate) async fn prepull_workspace_image(
     name: String,
@@ -804,10 +804,10 @@ pub(crate) async fn prepull_workspace_image(
     tokio::task::spawn_blocking(move || {
         crate::cli::launch::run_infer_streaming(
             &crate::env::home_dir(),
-            ["workspaces", "prepull", name.as_str()],
+            ["workspaces", "oci", "pull", name.as_str()],
             &on_line,
         )
-        .map_err(|e| format!("infer workspaces prepull {name} failed: {e}"))
+        .map_err(|e| format!("infer workspaces oci pull {name} failed: {e}"))
     })
     .await
     .map_err(|e| format!("pre-pull task failed: {e}"))?
