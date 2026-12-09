@@ -226,11 +226,12 @@ func composer() throws -> AXUIElement {
     return area
 }
 
-/// The text field or area that has keyboard focus in the app.
+/// The text field that has keyboard focus in the app. The composer is a text
+/// area and is left out: its menus follow keystrokes, not a set value.
 func focusedText() throws -> AXUIElement {
     let app = AXUIElementCreateApplication(try appPid())
     guard let element = attribute(app, kAXFocusedUIElementAttribute),
-        [kAXTextFieldRole, kAXTextAreaRole].contains(role(element as! AXUIElement))
+        role(element as! AXUIElement) == kAXTextFieldRole
     else {
         throw Failure(message: "no text field has focus")
     }
@@ -374,7 +375,7 @@ func serve(_ request: [String: Any]) throws -> Any {
         return string(area, kAXValueAttribute)
     case "focused_set":
         let field = try focusedText()
-        let text = request["text"] as? String ?? ""
+        let text = string(field, kAXValueAttribute) + (request["text"] as? String ?? "")
         AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, text as CFString)
         usleep(valueSettle)
         return string(field, kAXValueAttribute)
