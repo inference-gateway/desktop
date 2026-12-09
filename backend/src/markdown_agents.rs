@@ -7,7 +7,7 @@ use tauri_plugin_dialog::DialogExt;
 /// sibling `<name>.<ext>`, and `mcpServers` the MCP servers it uses (all of
 /// the computer's when empty). Desktop-only keys the CLI ignores: `workspace`
 /// is the computer its chats run on, `email` its AgentMail address.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct MarkdownAgent {
     pub(crate) name: String,
     pub(crate) description: String,
