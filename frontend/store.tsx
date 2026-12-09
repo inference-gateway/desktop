@@ -1122,9 +1122,11 @@ function useDesktopStore() {
         for (const hop of hops) {
           const label = hop || "this computer";
           setMoving((prev) => ({ ...prev, [sessionId]: `Moving to ${label}` }));
-          await api.moveSession(sessionId, projects[sessionId], hop || home, hop !== THIS_COMPUTER, (stage) =>
-            setMoving((prev) => ({ ...prev, [sessionId]: `Moving to ${label}: ${stage}` })),
-          );
+          setStatus(`Moving to ${label}`);
+          await api.moveSession(sessionId, projects[sessionId], hop || home, hop !== THIS_COMPUTER, (stage) => {
+            setMoving((prev) => ({ ...prev, [sessionId]: `Moving to ${label}: ${stage}` }));
+            setStatus(`Moving to ${label}: ${stage}`);
+          });
           setWorkspaceOf((prev) => ({ ...prev, [sessionId]: hop }));
         }
         setStatus(`The chat now runs on ${target || "this computer"}`);

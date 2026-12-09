@@ -168,14 +168,6 @@ function MoveToWorkspace({
       >
         <MonitorUp size={16} className={stage ? "animate-pulse" : ""} />
       </button>
-      {stage && (
-        <span
-          aria-live="polite"
-          className="absolute bottom-full left-0 mb-1 whitespace-nowrap rounded-md border border-border bg-card px-2 py-1 text-[0.72rem] text-muted-foreground shadow-sm"
-        >
-          {stage}
-        </span>
-      )}
       {open && !stage && (
         <div className="absolute bottom-full left-0 z-10 mb-1 flex w-[18rem] flex-col rounded-md border border-border bg-card p-1 shadow-md">
           {target(THIS_COMPUTER, "this computer", true)}
