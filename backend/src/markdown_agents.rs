@@ -492,6 +492,46 @@ pub(crate) async fn create_agent_from_role(agent: MarkdownAgent) -> Result<Markd
         .ok_or_else(|| format!("infer agents create wrote no agent named {}", agent.name))
 }
 
+/// What `infer agents suggest` proposed for a new agent: a free name, and
+/// with a role a description and instructions written for it.
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct AgentSuggestion {
+    pub(crate) name: String,
+    #[serde(default)]
+    pub(crate) description: String,
+    #[serde(default)]
+    pub(crate) instructions: String,
+}
+
+/// The `infer agents suggest` arguments: the role and name only when set, so
+/// a bare call draws a name and asks no model.
+fn suggest_args(role: &str, name: &str) -> Vec<String> {
+    let mut args: Vec<String> = ["agents", "suggest", "--format", "json"]
+        .map(str::to_owned)
+        .into();
+    for (flag, value) in [("--role", role.trim()), ("--name", name.trim())] {
+        if !value.is_empty() {
+            args.extend([flag.to_owned(), value.to_owned()]);
+        }
+    }
+    args
+}
+
+/// Asks the CLI for a name, or with a role a description and instructions
+/// for the agent `name`, so the editor's wands show what the terminal would.
+#[tauri::command]
+pub(crate) async fn suggest_agent(role: String, name: String) -> Result<AgentSuggestion, String> {
+    if !name.trim().is_empty() && !valid_agent_name(name.trim()) {
+        return Err(format!("invalid agent name {name:?}"));
+    }
+    check_role(&role)?;
+    let args = suggest_args(&role, &name);
+    let dump =
+        crate::cli::infer::run_infer(&args.iter().map(String::as_str).collect::<Vec<_>>()).await?;
+    serde_json::from_str(&dump)
+        .map_err(|e| format!("unexpected answer from infer agents suggest: {e}"))
+}
+
 /// Removes the agent and its AgentMail API key, so a later agent of the same
 /// name starts without the old inbox's key.
 #[tauri::command]
@@ -854,6 +894,20 @@ mod tests {
         assert!(
             fetch_animated_emoji("https://media.githubusercontent.com/media/microsoft/other/x.png")
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn a_suggestion_asks_only_with_what_is_set() {
+        assert_eq!(
+            suggest_args("", ""),
+            ["agents", "suggest", "--format", "json"]
+        );
+        assert_eq!(
+            suggest_args(" tester ", "mia"),
+            [
+                "agents", "suggest", "--format", "json", "--role", "tester", "--name", "mia"
+            ]
         );
     }
 

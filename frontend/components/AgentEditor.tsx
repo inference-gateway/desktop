@@ -1,5 +1,5 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { ImagePlus, KeyRound, Mail, X } from "lucide-react";
+import { ImagePlus, KeyRound, Mail, WandSparkles, X } from "lucide-react";
 import { useDesktop } from "@/store";
 import { useAgents } from "@/stores/agents";
 import { useSidebar } from "@/stores/sidebar";
@@ -32,6 +32,9 @@ const EMPTY: MarkdownAgent = {
   path: "",
 };
 
+/** The boxes a wand fills from `infer agents suggest`. */
+type SuggestedField = "name" | "description" | "instructions";
+
 // Creating or editing an agent takes over the chat column, Grok Bot style:
 // profile on top, instructions below, and Save drops you into a chat with it.
 /** The folder an agent's file is saved in: where it already lives, else
@@ -55,6 +58,8 @@ export function AgentEditor() {
   const [inboxNotice, setInboxNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [templating, setTemplating] = useState(false);
+  const [suggesting, setSuggesting] = useState<SuggestedField | null>(null);
+  const [suggested, setSuggested] = useState<SuggestedField | null>(null);
   const [animatedPick, setAnimatedPick] = useState<FluentEmoji | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [mcpServers, setMcpServers] = useState<string[]>([]);
@@ -145,6 +150,42 @@ export function AgentEditor() {
       setSavingInbox(false);
     }
   };
+
+  const suggest = async (field: SuggestedField) => {
+    setSuggesting(field);
+    try {
+      const answer = await api.suggestAgent(field === "name" ? "" : draft.role.trim(), draft.name);
+      set(field, answer[field]);
+      setSuggested(field);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setSuggesting(null);
+    }
+  };
+
+  const suggestedNotice = (field: SuggestedField, text: string) =>
+    suggested === field && (
+      <span aria-live="polite" className="text-[0.72rem] text-muted-foreground">
+        {text}
+      </span>
+    );
+
+  const suggestButton = (field: SuggestedField, label: string) => (
+    <button
+      type="button"
+      // Not a tab stop, so tabbing through the editor goes field to field
+      // (instructions tab into the email fields, e.g. agent-editor.yaml).
+      tabIndex={-1}
+      aria-label={label}
+      title={field === "name" || draft.role.trim() ? `${label} with infer agents suggest` : "Type a role first"}
+      disabled={suggesting !== null || (field !== "name" && !draft.role.trim())}
+      onClick={() => suggest(field)}
+      className="h-8 rounded-md px-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-50"
+    >
+      <WandSparkles size={16} className={suggesting === field ? "animate-pulse" : undefined} />
+    </button>
+  );
 
   const startFromTemplate = async () => {
     setTemplating(true);
@@ -256,14 +297,18 @@ export function AgentEditor() {
           <Label htmlFor="agent-name" className="text-[0.8rem] text-muted-foreground">
             Name
           </Label>
-          <Input
-            id="agent-name"
-            value={draft.name}
-            placeholder="code-reviewer"
-            autoFocus={!existing}
-            onKeyDown={advanceOnEnter("agent-role")}
-            onChange={(e) => set("name", normaliseAgentName(e.target.value))}
-          />
+          <div className="flex gap-2">
+            <Input
+              id="agent-name"
+              value={draft.name}
+              placeholder="code-reviewer"
+              autoFocus={!existing}
+              onKeyDown={advanceOnEnter("agent-role")}
+              onChange={(e) => set("name", normaliseAgentName(e.target.value))}
+            />
+            {!existing && suggestButton("name", "Suggest a name")}
+          </div>
+          {suggestedNotice("name", "Name suggested.")}
           <span className="text-[0.72rem] text-muted-foreground/70">
             {agentFolder(existing)}/{draft.name || "<name>"}.md
           </span>
@@ -303,13 +348,17 @@ export function AgentEditor() {
           <Label htmlFor="agent-description" className="text-[0.8rem] text-muted-foreground">
             Description
           </Label>
-          <Input
-            id="agent-description"
-            value={draft.description}
-            placeholder="What it does and when another agent should hand work to it"
-            onKeyDown={advanceOnEnter("agent-instructions")}
-            onChange={(e) => set("description", e.target.value)}
-          />
+          <div className="flex gap-2">
+            <Input
+              id="agent-description"
+              value={draft.description}
+              placeholder="What it does and when another agent should hand work to it"
+              onKeyDown={advanceOnEnter("agent-instructions")}
+              onChange={(e) => set("description", e.target.value)}
+            />
+            {suggestButton("description", "Suggest a description")}
+          </div>
+          {suggestedNotice("description", "Description suggested.")}
         </div>
 
         <div className="flex flex-col gap-1">
@@ -427,14 +476,18 @@ export function AgentEditor() {
           <Label htmlFor="agent-instructions" className="text-[0.8rem] text-muted-foreground">
             Instructions
           </Label>
-          <textarea
-            id="agent-instructions"
-            value={draft.instructions}
-            rows={12}
-            placeholder="You are a senior reviewer. Read the changed files and report findings ordered by severity."
-            onChange={(e) => set("instructions", e.target.value)}
-            className="min-h-[12rem] resize-y rounded-lg border border-input bg-transparent px-3 py-2 font-mono text-[0.82rem] leading-relaxed text-foreground outline-none focus-visible:border-ring"
-          />
+          <div className="flex items-start gap-2">
+            <textarea
+              id="agent-instructions"
+              value={draft.instructions}
+              rows={12}
+              placeholder="You are a senior reviewer. Read the changed files and report findings ordered by severity."
+              onChange={(e) => set("instructions", e.target.value)}
+              className="min-h-[12rem] flex-1 resize-y rounded-lg border border-input bg-transparent px-3 py-2 font-mono text-[0.82rem] leading-relaxed text-foreground outline-none focus-visible:border-ring"
+            />
+            {suggestButton("instructions", "Suggest instructions")}
+          </div>
+          {suggestedNotice("instructions", "Instructions suggested.")}
         </div>
 
         <div className="flex flex-col gap-1">

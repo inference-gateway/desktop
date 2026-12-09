@@ -7,6 +7,7 @@ commands.allow = [
     "list_markdown_agents",
     "save_markdown_agent",
     "create_agent_from_role",
+    "suggest_agent",
     "delete_markdown_agent",
     "pick_agent_avatar",
     "remove_agent_avatar",
