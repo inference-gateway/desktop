@@ -14,6 +14,7 @@ const agent = (name: string, workspace: string): MarkdownAgent => ({
   email: "",
   allowed_recipients: [],
   mcp_servers: [],
+  disallowed_tools: [],
   instructions: "i",
   avatar: null,
   path: "",

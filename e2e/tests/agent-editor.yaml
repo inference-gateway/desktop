@@ -12,7 +12,9 @@ narration:
   - "Allow it to mail you@example.com - with none it could only mail itself."
   - "Create the inbox - mock mode answers e2e-helper@agentmail.to without AgentMail."
   - "Pick the animated robot as its face."
+  - "Keep the Bash tool from it - every other tool stays on."
   - "Save it, which also downloads the robot beside the agent file."
+  - "The agent file names the tool it may not use."
   - "The agent is selected and the composer addresses it."
   - "The composer chip shows the agent's address."
   - "Send it a prompt."
@@ -33,8 +35,10 @@ steps:
   - type: "you@example.com"
   - click: { button: "Create inbox" }
   - click: { button: "Use animated robot" }
+  - click: { button: "Tool Bash" }
   - click: { button: "Save agent" }
   - wait_for: { button: "Leave agent e2e-helper", timeout: 15 }
+  - wait_for: { file: "e2e/artifacts/home/.infer/agents/e2e-helper.md", contains: "disallowedTools:\n- Bash", timeout: 10 }
   - wait_for: { text: "e2e-helper@agentmail.to", timeout: 15 }
   - send: "hi"
   - wait_for: { text: "Done.", timeout: 30 }

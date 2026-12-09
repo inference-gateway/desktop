@@ -28,6 +28,8 @@ pub(crate) struct MarkdownAgent {
     #[serde(default)]
     pub(crate) mcp_servers: Vec<String>,
     #[serde(default)]
+    pub(crate) disallowed_tools: Vec<String>,
+    #[serde(default)]
     pub(crate) instructions: String,
     #[serde(default)]
     pub(crate) avatar: Option<String>,
@@ -59,6 +61,26 @@ struct Frontmatter {
     /// accepts, is no name and is left out.
     #[serde(default, rename = "mcpServers")]
     mcp_servers: Vec<serde_norway::Value>,
+    /// Tool names, as a list or as the comma-separated string the CLI also
+    /// accepts.
+    #[serde(default, rename = "disallowedTools")]
+    disallowed_tools: serde_norway::Value,
+}
+
+fn tool_names(value: &serde_norway::Value) -> Vec<String> {
+    match value {
+        serde_norway::Value::Sequence(items) => items
+            .iter()
+            .filter_map(|item| item.as_str().map(str::to_owned))
+            .collect(),
+        serde_norway::Value::String(text) => text
+            .split(',')
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 const AVATAR_EXTENSIONS: [&str; 5] = ["gif", "png", "webp", "jpg", "jpeg"];
@@ -69,7 +91,7 @@ const NAME_MAX_LEN: usize = 64;
 /// The CLI's cap on a role, a job title that fits in brackets after the name.
 const ROLE_MAX_LEN: usize = 40;
 /// The frontmatter keys the agent editor owns. Every other key is kept as found.
-const MANAGED_KEYS: [&str; 10] = [
+const MANAGED_KEYS: [&str; 11] = [
     "name",
     "description",
     "role",
@@ -80,6 +102,7 @@ const MANAGED_KEYS: [&str; 10] = [
     "email",
     "allowed_recipients",
     "mcpServers",
+    "disallowedTools",
 ];
 /// Microsoft's Fluent Emoji animated PNGs (MIT) and Google's Noto Animated
 /// Emoji (Apache 2.0): the only remote sources the avatar downloader accepts,
@@ -178,6 +201,7 @@ fn parse_agent(path: &Path, text: &str) -> Result<MarkdownAgent, String> {
             .iter()
             .filter_map(|server| server.as_str().map(str::to_owned))
             .collect(),
+        disallowed_tools: tool_names(&fm.disallowed_tools),
         instructions: body.trim().to_string(),
         avatar: None,
         path: path.display().to_string(),
@@ -322,6 +346,15 @@ fn render(agent: &MarkdownAgent, kept: serde_norway::Mapping) -> Result<String, 
         .collect();
     if !servers.is_empty() {
         front.insert("mcpServers".into(), servers.into());
+    }
+    let tools: Vec<&str> = agent
+        .disallowed_tools
+        .iter()
+        .map(|tool| tool.trim())
+        .filter(|tool| !tool.is_empty())
+        .collect();
+    if !tools.is_empty() {
+        front.insert("disallowedTools".into(), tools.into());
     }
     front.extend(kept);
     let yaml = crate::cli::config::yaml_text(&front)?;
@@ -599,6 +632,7 @@ mod tests {
             email: String::new(),
             allowed_recipients: Vec::new(),
             mcp_servers: Vec::new(),
+            disallowed_tools: Vec::new(),
             instructions: "You are a senior reviewer.\n\nReport findings by severity.".into(),
             avatar: None,
             path: String::new(),
@@ -753,6 +787,33 @@ mod tests {
     }
 
     #[test]
+    fn disallowed_tools_round_trip_and_an_empty_list_leaves_the_file() {
+        let dir = TempDir::new("disallowed-tools");
+        std::fs::write(
+            dir.join("scribe.md"),
+            "---\nname: scribe\ndescription: Writes\ndisallowedTools:\n- Bash\n- WebSearch\n---\n\nWrite.\n",
+        )
+        .unwrap();
+        let mut agent = list_in(&dir).remove(0);
+        assert_eq!(agent.disallowed_tools, vec!["Bash", "WebSearch"]);
+        std::fs::write(
+            dir.join("scribe.md"),
+            "---\nname: scribe\ndescription: Writes\ndisallowedTools: Bash, WebSearch\n---\n\nWrite.\n",
+        )
+        .unwrap();
+        assert_eq!(list_in(&dir)[0].disallowed_tools, vec!["Bash", "WebSearch"]);
+        agent.disallowed_tools = vec![" Bash ".into(), String::new()];
+        write_in(&dir, &agent, &agent.name).unwrap();
+        let text = std::fs::read_to_string(dir.join("scribe.md")).unwrap();
+        assert!(text.contains("disallowedTools:\n- Bash\n"), "{text}");
+        assert!(!text.contains("WebSearch"), "{text}");
+        agent.disallowed_tools.clear();
+        write_in(&dir, &agent, &agent.name).unwrap();
+        let text = std::fs::read_to_string(dir.join("scribe.md")).unwrap();
+        assert!(!text.contains("disallowedTools"), "{text}");
+    }
+
+    #[test]
     fn the_address_and_allowed_recipients_round_trip_as_a_block_list() {
         let dir = TempDir::new("email");
         let path = write_in(&dir, &sample(), &sample().name).unwrap();
@@ -808,7 +869,7 @@ mod tests {
         assert!(!text.contains("workspace:"), "{text}");
         assert!(text.contains("emoji: 🔎\n"), "{text}");
         assert!(text.contains("tools:\n- Read\n- Grep\n"), "{text}");
-        assert!(text.contains("disallowedTools: Bash\n"), "{text}");
+        assert!(text.contains("disallowedTools:\n- Bash\n"), "{text}");
         assert!(text.contains("color: blue\n"), "{text}");
         assert_eq!(list_in(&dir)[0].model, "");
     }
