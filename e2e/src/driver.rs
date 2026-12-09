@@ -232,14 +232,13 @@ impl AppDriver {
         Ok(value.as_str().unwrap_or_default().to_string())
     }
 
-    /// Appends `text` to the focused field, then commits with Return. A text
+    /// Writes `text` into the focused field, then commits with Return. A text
     /// field is set through AX, since System Events drops characters from a
     /// long keystroke. Anything else, such as the composer, whose menus follow
     /// the keystrokes, is typed. The caller verifies the result with a `wait_for`.
     pub fn type_text(&self, text: &str) -> Result<()> {
         std::thread::sleep(INPUT_FOCUS_SETTLE);
-        let set = self.ax.ask("focused_set", json!({ "text": text }));
-        if set.ok().and_then(|v| v.as_str().map(|s| s == text)) != Some(true) {
+        if self.ax.ask("focused_set", json!({ "text": text })).is_err() {
             let script = format!(
                 "tell application \"System Events\"\nkeystroke \"{msg}\"\nend tell",
                 msg = escape(text),
