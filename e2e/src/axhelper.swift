@@ -226,6 +226,17 @@ func composer() throws -> AXUIElement {
     return area
 }
 
+/// The text field or area that has keyboard focus in the app.
+func focusedText() throws -> AXUIElement {
+    let app = AXUIElementCreateApplication(try appPid())
+    guard let element = attribute(app, kAXFocusedUIElementAttribute),
+        [kAXTextFieldRole, kAXTextAreaRole].contains(role(element as! AXUIElement))
+    else {
+        throw Failure(message: "no text field has focus")
+    }
+    return element as! AXUIElement
+}
+
 func press(_ element: AXUIElement) throws {
     let result = AXUIElementPerformAction(element, kAXPressAction as CFString)
     guard result == .success else {
@@ -361,6 +372,12 @@ func serve(_ request: [String: Any]) throws -> Any {
         AXUIElementSetAttributeValue(area, kAXValueAttribute as CFString, text as CFString)
         usleep(valueSettle)
         return string(area, kAXValueAttribute)
+    case "focused_set":
+        let field = try focusedText()
+        let text = request["text"] as? String ?? ""
+        AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, text as CFString)
+        usleep(valueSettle)
+        return string(field, kAXValueAttribute)
     case "drag":
         drag(from: try point(request["from"]), to: try point(request["to"]))
         return true
