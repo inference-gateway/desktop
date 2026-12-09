@@ -95,7 +95,7 @@ function SecretForm({
             value={secret.variable}
             onChange={(e) => set({ variable: e.target.value })}
             onKeyDown={advanceOnEnter("secret-value")}
-            placeholder="AGENTMAIL_API_KEY"
+            placeholder="GITHUB_TOKEN"
             className="font-mono"
           />
         </div>
@@ -217,7 +217,7 @@ export function SecretsTab() {
       <p className="mb-5 text-[0.8rem] text-muted-foreground">
         Values your agents' computers need, each kept once and given to the computers you pick, where it becomes its
         variable. Secrets may share a variable as long as each computer gets one of them, so every agent can mail as its
-        own inbox through AGENTMAIL_API_KEY.
+        own inbox through INFER_TOOLS_SEND_EMAIL_HTTP_BEARER_TOKEN.
       </p>
       {stale && (
         <>

@@ -497,6 +497,28 @@ fn merge_schedule_enabled(existing: Option<&str>, enabled: bool) -> Result<Strin
     yaml_text(&map)
 }
 
+/// `tools.yaml` with the SendEmail tool set to `section`, every other key
+/// kept as found.
+fn merge_send_email(existing: Option<&str>, section: Value) -> Result<String, String> {
+    let mut map = config_mapping(existing);
+    let tools = map
+        .entry("tools".into())
+        .or_insert_with(|| Value::Mapping(Default::default()));
+    tools
+        .as_mapping_mut()
+        .ok_or("the tools key of tools.yaml is not a mapping")?
+        .insert("send_email".into(), section);
+    yaml_text(&map)
+}
+
+/// Saves the SendEmail tool's settings where the CLI reads them, so this
+/// computer mails as the inbox `section` names.
+pub(crate) fn save_send_email_in(home: &Path, section: Value) -> Result<(), String> {
+    update_file(&tools_path_in(home), |existing| {
+        merge_send_email(existing, section)
+    })
+}
+
 /// Saves the scheduling switch where the CLI reads it, touching `tools.yaml`
 /// only when the switch changed, so a save of other settings never creates it.
 pub(crate) fn save_schedule_enabled_in(home: &Path, enabled: bool) -> Result<(), String> {
@@ -1738,6 +1760,19 @@ mod tests {
         assert_eq!(merged["enabled"].as_bool(), Some(true));
         assert_eq!(merged["tools"]["bash"]["enabled"].as_bool(), Some(false));
         assert_eq!(merged["tools"]["schedule"]["enabled"].as_bool(), Some(true));
+    }
+
+    #[test]
+    fn the_send_email_section_replaces_the_old_one_and_keeps_the_rest() {
+        let existing = "tools:\n  bash:\n    enabled: false\n  send_email:\n    provider: smtp\n    smtp:\n      host: old\n";
+        let section: Value = serde_norway::from_str("enabled: true\nprovider: http\n").unwrap();
+        let merged = parse_yaml(&merge_send_email(Some(existing), section).unwrap());
+        assert_eq!(merged["tools"]["bash"]["enabled"].as_bool(), Some(false));
+        assert_eq!(
+            merged["tools"]["send_email"]["provider"].as_str(),
+            Some("http")
+        );
+        assert!(merged["tools"]["send_email"]["smtp"].is_null());
     }
 
     #[test]
