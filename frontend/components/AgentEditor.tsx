@@ -27,6 +27,7 @@ const EMPTY: MarkdownAgent = {
   email: "",
   allowed_recipients: [],
   mcp_servers: [],
+  disallowed_tools: [],
   instructions: "",
   avatar: null,
   path: "",
@@ -63,10 +64,15 @@ export function AgentEditor() {
   const [animatedPick, setAnimatedPick] = useState<FluentEmoji | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [mcpServers, setMcpServers] = useState<string[]>([]);
+  const [tools, setTools] = useState<string[]>([]);
   useEffect(() => {
     api
       .mcpSettings()
       .then((settings) => setMcpServers(settings.servers.map((server) => server.name)))
+      .catch(() => {});
+    api
+      .listTools()
+      .then(setTools)
       .catch(() => {});
     api
       .listWorkspaces()
@@ -469,6 +475,35 @@ export function AgentEditor() {
           <span className="text-[0.72rem] text-muted-foreground/70">
             With none picked, the agent uses every server of its computer. A pick is honoured by an infer CLI that
             supports mcpServers.
+          </span>
+        </fieldset>
+
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1 text-[0.8rem] text-muted-foreground">Tools</legend>
+          <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+            {[...new Set([...tools, ...draft.disallowed_tools])].map((name) => (
+              <label key={name} className="flex items-center gap-2 text-[0.82rem]">
+                <input
+                  type="checkbox"
+                  id={`agent-tool-${name}`}
+                  aria-label={`Tool ${name}`}
+                  checked={!draft.disallowed_tools.includes(name)}
+                  onChange={(e) =>
+                    set(
+                      "disallowed_tools",
+                      e.target.checked
+                        ? draft.disallowed_tools.filter((tool) => tool !== name)
+                        : [...draft.disallowed_tools, name],
+                    )
+                  }
+                  className="h-4 w-4 accent-primary"
+                />
+                {tools.includes(name) ? name : `${name} (unknown)`}
+              </label>
+            ))}
+          </div>
+          <span className="text-[0.72rem] text-muted-foreground/70">
+            Every tool is on. Untick one to keep it from this agent (disallowedTools in the frontmatter).
           </span>
         </fieldset>
 

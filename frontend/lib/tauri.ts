@@ -263,6 +263,8 @@ export type MarkdownAgent = {
   allowed_recipients: string[];
   /** The MCP servers the agent uses, by name. Empty uses every server of its computer. */
   mcp_servers: string[];
+  /** Tools the agent may not use, by name. Empty lets it use every tool. */
+  disallowed_tools: string[];
   instructions: string;
   avatar: string | null;
   path: string;

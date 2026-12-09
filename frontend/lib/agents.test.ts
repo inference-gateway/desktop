@@ -25,6 +25,7 @@ const agent = (over: Partial<MarkdownAgent>): MarkdownAgent => ({
   email: "",
   allowed_recipients: [],
   mcp_servers: [],
+  disallowed_tools: [],
   instructions: "Write well.",
   avatar: null,
   path: "/tmp/writer.md",
