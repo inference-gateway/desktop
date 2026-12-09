@@ -1,6 +1,6 @@
 # MCP servers
 
-An MCP server hands the agent extra tools - send mail, look up docs, query a service - beside its file and shell tools. The servers live in `~/.infer/mcp.yaml`, and **Settings > MCPs** manages them: it saves a server as written, keeping every key it does not know about (a `connection_timeout`, `include_tools`, a container's `volumes`) and leaving a `${VARIABLE}` reference exactly as written. New chats pick up a change. A running chat keeps the servers it started with.
+An MCP server hands the agent extra tools - look up docs, query a service, read a database - beside its file and shell tools. The servers live in `~/.infer/mcp.yaml`, and **Settings > MCPs** manages them: it saves a server as written, keeping every key it does not know about (a `connection_timeout`, `include_tools`, a container's `volumes`) and leaving a `${VARIABLE}` reference exactly as written. New chats pick up a change. A running chat keeps the servers it started with.
 
 ## The switch
 
@@ -49,7 +49,7 @@ New chats pick up a change, running chats keep what they started with. Changing 
 
 ## Checking
 
-The refresh button, **Check MCP servers**, asks `infer mcp status` again and shows each row's state next to its name: `Connected` with its tool count, `Not connected` with the error, `Off on this computer`, or `MCP is off`. A row also warns when a place the server goes gets no secret for one of its header variables - `workspace support gets no AGENTMAIL_API_KEY` - which you add under **Settings > Secrets**.
+The refresh button, **Check MCP servers**, asks `infer mcp status` again and shows each row's state next to its name: `Connected` with its tool count, `Not connected` with the error, `Off on this computer`, or `MCP is off`. A row also warns when a place the server goes gets no secret for one of its header variables - `workspace support gets no GITHUB_TOKEN` - which you add under **Settings > Secrets**.
 
 ## Per agent
 

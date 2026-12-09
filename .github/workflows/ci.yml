@@ -168,7 +168,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: sigstore/cosign-installer@v4.1.3
+      - uses: sigstore/cosign-installer@v4.1.4
 
       - name: Verify the tested CLI release against its signature
         env:
@@ -213,7 +213,7 @@ jobs:
 
       - name: Lint the changed markdown files
         if: steps.files.outputs.files != ''
-        uses: DavidAnson/markdownlint-cli2-action@v25.0.0
+        uses: DavidAnson/markdownlint-cli2-action@v25.1.0
         with:
           globs: |
             ${{ steps.files.outputs.files }}

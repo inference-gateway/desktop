@@ -12,7 +12,7 @@ use crate::compute::local_cluster::Runtime;
 use serde_norway::{Mapping, Value};
 use std::path::{Path, PathBuf};
 
-/// The Ubuntu desktop the local cluster's sessions run, released with the CLI.
+/// The Debian desktop the local cluster's sessions run, released with the CLI.
 const COMPUTER_IMAGE: &str = "ghcr.io/inference-gateway/computer";
 pub(crate) const DETECTED_NAMESPACE: &str = "infer-workspaces";
 const DETECTED_STORAGE: &str = "5Gi";
@@ -393,7 +393,7 @@ fn of_installed_version(repository: &str) -> String {
     format!("{repository}:{}", version.as_deref().unwrap_or("latest"))
 }
 
-/// The Ubuntu desktop image of the installed `infer` version. The workspace
+/// The Debian desktop image of the installed `infer` version. The workspace
 /// form starts from it, since a new workspace starts with every capability.
 #[tauri::command(async)]
 pub(crate) fn default_workspace_image() -> String {
@@ -419,7 +419,7 @@ fn local_cluster(provider_keys: &[String]) -> ClusterConfig {
     }
 }
 
-/// The workspace of the local cluster: an Ubuntu desktop pod per chat on it,
+/// The workspace of the local cluster: a Debian desktop pod per chat on it,
 /// given every capability a workspace can have.
 fn local_workspace() -> WorkspaceConfig {
     let capabilities = &crate::compute::workspace_capabilities::CAPABILITIES;
@@ -433,10 +433,6 @@ fn local_workspace() -> WorkspaceConfig {
             .flat_map(|capability| capability.env)
             .chain(&UNATTENDED_ENV)
             .map(|(name, value)| (name.to_string(), value.to_string()))
-            .collect(),
-        user_data: capabilities
-            .iter()
-            .map(|capability| capability.user_data)
             .collect(),
         forward_voice_samples: capabilities
             .iter()
@@ -526,7 +522,7 @@ fn merge_kubeconfig(existing: Option<&str>, addition: &str) -> Result<String, St
         entries.retain(|entry| !added.iter().any(|new| new.get("name") == entry.get("name")));
         entries.extend(added);
     }
-    serde_norway::to_string(&merged).map_err(|e| e.to_string())
+    crate::cli::config::yaml_text(&merged)
 }
 
 /// Creates `namespace` if it is missing and labels it for the operator.
@@ -1189,16 +1185,8 @@ mod tests {
     }
 
     #[test]
-    fn the_local_workspace_installs_firefox_with_opentask_when_it_boots() {
-        let user_data = local_workspace().user_data;
-        assert!(user_data.starts_with("#!"));
-        assert!(user_data.contains("apt-get install -y --no-install-recommends firefox-esr"));
-        assert!(user_data.contains("opentask@inference-gateway.github.io"));
-    }
-
-    #[test]
-    fn the_local_workspace_leaves_the_browser_closed_when_it_boots() {
-        assert!(!local_workspace().user_data.contains("autostart"));
+    fn the_local_workspace_boots_without_user_data_as_the_image_brings_its_browser() {
+        assert_eq!(local_workspace().user_data, "");
     }
 
     #[test]

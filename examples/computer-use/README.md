@@ -1,10 +1,10 @@
 # Computer use
 
-Three agents, each on an Ubuntu desktop of its own, working in parallel while you watch their screens from the app.
+Three agents, each on a Debian desktop of its own, working in parallel while you watch their screens from the app.
 
-Every chat with an agent that has a `workspace` is teleported to that workspace of the `infer` daemon before its first run. The `computer-use` workspace here is a Kubernetes one, so each chat gets its own pod of the CLI's computer image, `ghcr.io/inference-gateway/computer` - an Ubuntu desktop with a taskbar - and the app's **Computers** view shows the latest screen of each.
+Every chat with an agent that has a `workspace` is teleported to that workspace of the `infer` daemon before its first run. The `computer-use` workspace here is a Kubernetes one, so each chat gets its own pod of the CLI's computer image, `ghcr.io/inference-gateway/computer` - a Debian GNOME desktop with Chromium - and the app's **Computers** view shows the latest screen of each.
 
-The image ships no browser. The workspace's `user_data`, a cloud-init script each pod runs as root when it boots, installs Firefox with the [opentask](https://github.com/inference-gateway/opentask) extension, so the agents also browse with the browser tools. Firefox stays closed until an agent opens it. It is the app's own computer setup, [`backend/src/computer_user_data.sh`](../../backend/src/computer_user_data.sh), plus the mock model's scenarios from [`mock-scenarios.sh`](mock-scenarios.sh). The first boot of a computer takes about a minute longer while it installs.
+Chromium comes with the [opentask](https://github.com/inference-gateway/opentask) extension, paired with the computer's daemon at every boot, so the agents also browse with the browser tools. Chromium stays closed until an agent opens it. The workspace's `user_data`, a cloud-init script each pod runs as root when it boots, writes the mock model's scenarios from [`mock-scenarios.sh`](mock-scenarios.sh).
 
 Needs `docker`, `ctlptl`, `k3d`, `kubectl`, `yq`, `task` and `infer` v0.251.0 or newer. The cluster runs Kubernetes 1.37, as each pod boots in a user namespace, and operator v0.37.0. Runs on a mock model - no API key, no tokens - or on [a real one](#a-real-model).
 

@@ -67,6 +67,23 @@ scenarios:
     turns:
       - content: "The release notes look good."
 
+  # A member's answer streams slowly, so the room shows it at work long enough
+  # to stop it from the header (used by room-stop-member).
+  - name: room-member-slow
+    match: '(?i)write a long story'
+    turns:
+      - chunk_size: 16
+        delay_ms: 400
+        content: |
+          Once upon a time, in a repository far away, a reviewer was asked for a
+          story. It began slowly, one line at a time, so that anyone watching
+          the room would see it at work. The story had a beginning, where the
+          build was green. It had a middle, where a flaky test appeared on a
+          Friday afternoon. And it would have had an end, with the test fixed
+          and the release cut, had nobody stopped it. But this story streams on
+          purpose, chunk by chunk, for as long as it takes someone to press
+          the stop button beside the reviewer's name, and then it ends there.
+
   - name: write-approved
     match: '(?i)create a file named approved\.txt'
     turns:
@@ -209,6 +226,28 @@ scenarios:
                 }
       - content: "Avatar clip placed."
 
+  - name: stabilize-clip
+    match: '(?i)stabilise the gopro clip'
+    turns:
+      - tool_calls:
+          - name: Write
+            args:
+              file_path: "ride.timeline.json"
+              content: |
+                {
+                  "version": 1,
+                  "duration": 5,
+                  "tracks": [
+                    { "id": "video", "kind": "video", "clips": [{ "id": "v1", "src": "media/logo.png", "start": 0, "end": 5, "status": "done", "stabilize": { "source": "media/logo.png", "preset": { "version": 2, "stabilization": { "fov": 1.2, "max_zoom": 130, "horizon_lock_amount": 0 } } } }] }
+                  ]
+                }
+      - content: "Clip stabilised."
+
+  - name: restabilize-clip
+    match: '(?i)redo only the stabilisation'
+    turns:
+      - content: "Stabilisation redone."
+
   - name: revert-setup
     match: '(?i)set up the timeline'
     turns:
@@ -294,6 +333,24 @@ scenarios:
                   ]
                 }
       - content: "Music ducked."
+
+  - name: colour-grade
+    match: '(?i)grade this recording'
+    turns:
+      - tool_calls:
+          - name: Write
+            args:
+              file_path: "colour-grade.timeline.json"
+              content: |
+                {
+                  "version": 1,
+                  "duration": 20,
+                  "grade": { "contrast": 1.05, "saturation": 0.85, "lut": "media/teal-orange.cube", "intensity": 0.8 },
+                  "tracks": [
+                    { "id": "video", "kind": "video", "clips": [{ "id": "v1", "src": "media/demo.mov", "start": 0, "end": 20, "grade": { "brightness": 1.15, "contrast": 1.25 } }] }
+                  ]
+                }
+      - content: "Grade applied."
 
   - name: missing-music-restore
     match: '(?i)restore the music file'
@@ -571,3 +628,10 @@ scenarios:
       - tool_calls:
           - { name: Bash, args: { command: "mkdir -p ~/.infer/mock-artifacts && say -o ~/.infer/mock-artifacts/draft-v1.wav --file-format=WAVE --data-format=LEI16@22050 'Draft one'" } }
       - content: "Draft v1 is in Artifacts. Does it work, or what should change?"
+
+  # infer agents suggest asks for a description and instructions as one JSON
+  # object (agent-suggest).
+  - name: agent-suggest
+    match: '(?i)propose a markdown agent named'
+    turns:
+      - content: '{"description": "Tests what it is handed and reports what broke.", "instructions": "You are the team tester. Run the suite, then report failures first."}'

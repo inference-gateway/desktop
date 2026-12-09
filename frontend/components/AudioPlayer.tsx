@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Download, Loader2, Pause, Play, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { computePeaks } from "@/lib/audio";
+import { barLevels } from "@/lib/audio";
 import { api } from "@/lib/tauri";
 
 const BARS = 40;
@@ -51,7 +51,7 @@ export function AudioPlayer({
       const ctx = new Ctx();
       const decoded = await ctx.decodeAudioData(buf);
       if (alive) {
-        setPeaks(computePeaks(decoded.getChannelData(0), BARS));
+        setPeaks(barLevels(decoded.getChannelData(0), BARS));
         setDuration(decoded.duration);
       }
       await ctx.close();

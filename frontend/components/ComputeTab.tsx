@@ -7,6 +7,8 @@ import { api, type ClusterConfig, type ClusterRuntime, type LocalCluster } from 
 import { LOCAL_CLUSTER } from "@/lib/workspace-form";
 import { clusterConfigOf, clusterDraftOf, clusterProblem, EMPTY_CLUSTER, type ClusterDraft } from "@/lib/cluster-form";
 import { ClusterFolders } from "./ClusterFolders";
+import { PodmanMachineSettings } from "./PodmanMachineSettings";
+import { OnDemandGpu } from "./OnDemandGpu";
 import {
   advanceOnEnter,
   FIELD_CLASS,
@@ -173,8 +175,8 @@ function ClusterForm({
   );
 }
 
-// The clusters workspaces run on: ~/.infer/compute.yaml. The daemon reads it when it starts, so a change asks for a
-// CLI restart.
+// What infer runs on, as the CLI's compute.yaml knows it: the clusters workspaces run on, which the daemon reads when it
+// starts, so a change asks for a CLI restart, and the GPU rented on demand to serve a model.
 export function ComputeTab() {
   const [clusters, setClusters] = useState<ClusterConfig[]>([]);
   const [contexts, setContexts] = useState<string[]>([]);
@@ -256,8 +258,13 @@ export function ComputeTab() {
     setProvisioning(true);
     try {
       const { workspace, unrestored } = await api.provisionLocalCluster(setNotice, recreate);
-      changed();
-      setNotice(`Provisioned a local k3s cluster in ${runtimeLabel} with the ${workspace} workspace on it.`);
+      reload();
+      reloadLocal();
+      setNotice("Restarting the CLI so the daemon reads the workspace...");
+      await restart();
+      setNotice(
+        `Provisioned a local k3s cluster in ${runtimeLabel} with the ${workspace} workspace on it, and the CLI restarted so the daemon runs it.`,
+      );
       if (unrestored.length > 0)
         setProblem(
           `The cluster runs, but these secrets did not reach it - save them again under Secrets: ${unrestored.join(". ")}`,
@@ -284,8 +291,9 @@ export function ComputeTab() {
     <>
       <h2 className="text-[1.05rem] font-semibold">Compute</h2>
       <p className="mb-5 text-[0.8rem] text-muted-foreground">
-        The clusters your workspaces run on. A cluster is configured once here, and every workspace on it shares its
-        namespace and its gateway. It needs the Inference Gateway operator and agent-sandbox.
+        What your agents and models run on: the clusters your workspaces run on, and a GPU rented on demand to serve a
+        model. A cluster is configured once here, and every workspace on it shares its namespace and its gateway. It
+        needs the Inference Gateway operator and agent-sandbox.
       </p>
       {!supported && (
         <p
@@ -345,18 +353,23 @@ export function ComputeTab() {
             >
               Detect clusters
             </Button>
-            {ready && (
+            <span
+              title={
+                ready
+                  ? `Provision a local k3s cluster in ${runtimeLabel} with an ubuntu-desktop workspace on it`
+                  : (local?.problem ?? "Checking the local cluster's runtime...")
+              }
+            >
               <Button
                 variant="outline"
                 size="sm"
                 aria-label="Provision local cluster"
-                title={`Provision a local k3s cluster in ${runtimeLabel} with an ubuntu-desktop workspace on it`}
-                disabled={provisioning || !supported}
+                disabled={provisioning || !supported || !ready}
                 onClick={() => provision()}
               >
                 <Container size={14} className={provisioning ? "animate-pulse" : ""} />
               </Button>
-            )}
+            </span>
             <span className={HINT_CLASS}>
               Detecting adds every kubeconfig context as a cluster in the infer-workspaces namespace, with the names of
               your saved API keys for its gateway.{" "}
@@ -393,6 +406,7 @@ export function ComputeTab() {
           {local.runtime === "podman" && <Problem text={local.problem ?? ""} />}
         </section>
       )}
+      {local?.runtime === "podman" && <PodmanMachineSettings busy={provisioning} onChanged={reloadLocal} />}
       {local && (ready || local.pending) && supported && (
         <ClusterFolders
           busy={provisioning}
@@ -401,6 +415,7 @@ export function ComputeTab() {
           onRecreate={() => provision(true)}
         />
       )}
+      <OnDemandGpu />
     </>
   );
 }

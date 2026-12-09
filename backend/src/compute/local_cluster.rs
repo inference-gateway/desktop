@@ -19,6 +19,7 @@ const GPU_DEVICES: &str = "/dev/dri";
 /// shortcut: a fixed address on Podman's default network, read the subnet
 /// once someone runs that network on another one.
 const PODMAN_NODE_IP: &str = "10.88.0.200";
+const GO_RESOLVER: &str = "GODEBUG=netdns=go";
 
 /// What runs the cluster's node. Podman on a libkrun machine is the one that
 /// hands the node this Mac's GPU.
@@ -56,11 +57,19 @@ impl Runtime {
 
     /// What the node's container gets on this runtime alone. Podman gives a
     /// container a new address on every start and k3s exits when its address
-    /// changes, so the node's is fixed there.
+    /// changes, so the node's is fixed there. Podman's DNS forwarder fails every
+    /// AAAA query, which fails k3s's own lookups, so the node resolves with Go's.
     fn node_args(self) -> &'static [&'static str] {
         match self {
             Runtime::Docker => &[],
-            Runtime::Podman => &["--device", GPU_DEVICES, "--ip", PODMAN_NODE_IP],
+            Runtime::Podman => &[
+                "--device",
+                GPU_DEVICES,
+                "--ip",
+                PODMAN_NODE_IP,
+                "--env",
+                GO_RESOLVER,
+            ],
         }
     }
 }
@@ -134,6 +143,9 @@ fn free_port() -> Result<u16, String> {
 /// What provisioning answers when the cluster's folders changed, since a
 /// folder is mounted only into a container as it is created.
 pub(crate) const FOLDERS_CHANGED: &str = "The local cluster's folders changed. Recreate the cluster to mount them - this deletes its machines and everything on them";
+/// What provisioning answers when the node was created before it resolved
+/// names with Go's resolver, so it cannot pull images on Podman.
+pub(crate) const RESOLVER_CHANGED: &str = "The local cluster was created without the name lookups Podman needs, so it cannot download anything. Recreate the cluster to fix it - this deletes its machines and everything on them";
 /// What provisioning answers when the cluster runs on the other runtime.
 pub(crate) const RUNTIME_CHANGED: &str = "The local cluster runs on the other runtime. Recreate the cluster to move it - this deletes its machines and everything on them";
 
@@ -180,6 +192,24 @@ fn container_binds(runtime: Runtime) -> Result<Vec<String>, String> {
     .map(|inspected| binds_of(&inspected))
 }
 
+/// Whether the node was created with what `runtime` needs to resolve names,
+/// which reaches a container only as it is created.
+fn resolves_names(runtime: Runtime) -> bool {
+    !runtime.node_args().contains(&GO_RESOLVER)
+        || run(
+            runtime,
+            &[
+                "inspect",
+                "--type",
+                "container",
+                "--format",
+                "{{json .Config.Env}}",
+                CONTAINER,
+            ],
+        )
+        .is_ok_and(|env| env.contains(GO_RESOLVER))
+}
+
 /// The runtime the cluster's node is on right now, looking at `chosen` first.
 /// None when no node exists.
 pub(crate) fn running_on(chosen: Runtime) -> Option<Runtime> {
@@ -188,17 +218,27 @@ pub(crate) fn running_on(chosen: Runtime) -> Option<Runtime> {
         .find(|runtime| container_binds(*runtime).is_ok())
 }
 
-/// Whether the cluster runs with other folders than `binds` or on another
-/// runtime than `runtime`, so they only take effect once it is recreated. A
-/// cluster that does not exist yet has nothing pending.
+/// Whether the cluster runs with other folders than `binds`, on another
+/// runtime than `runtime` or without its resolver, so they only take effect
+/// once it is recreated. A cluster that does not exist yet has nothing pending.
 pub(crate) fn recreate_pending(runtime: Runtime, binds: &[String]) -> bool {
     match running_on(runtime) {
         Some(host) if host == runtime => {
-            container_binds(runtime).is_ok_and(|mounted| mounted != binds)
+            !resolves_names(runtime)
+                || container_binds(runtime).is_ok_and(|mounted| mounted != binds)
         }
         Some(_) => true,
         None => false,
     }
+}
+
+/// Starts the cluster's node again after `runtime` restarted, since nothing in
+/// a Podman machine restarts a container on its own.
+pub(crate) fn restart_node(runtime: Runtime) -> Result<(), String> {
+    if running_on(runtime) != Some(runtime) {
+        return Ok(());
+    }
+    run(runtime, &["start", CONTAINER]).map(drop)
 }
 
 fn remove_container(runtime: Runtime) -> Result<(), String> {
@@ -206,8 +246,9 @@ fn remove_container(runtime: Runtime) -> Result<(), String> {
 }
 
 /// Starts the k3s container, creating it on first use with `binds` mounted.
-/// One that runs with other folders or on the other runtime is replaced only
-/// when `recreate` says so, because that deletes the cluster. Its API listens
+/// One that runs with other folders, without its resolver or on the other
+/// runtime is replaced only when `recreate` says so, because that deletes the
+/// cluster. Its API listens
 /// on a fixed local port picked at creation, so the kubeconfig stays valid.
 fn start_container(runtime: Runtime, binds: &[String], recreate: bool) -> Result<(), String> {
     match running_on(runtime) {
@@ -218,11 +259,15 @@ fn start_container(runtime: Runtime, binds: &[String], recreate: bool) -> Result
             remove_container(host)?;
         }
         Some(_) => {
-            if container_binds(runtime)? == binds {
+            let outdated = if !resolves_names(runtime) {
+                RESOLVER_CHANGED
+            } else if container_binds(runtime)? != binds {
+                FOLDERS_CHANGED
+            } else {
                 return run(runtime, &["start", CONTAINER]).map(drop);
-            }
+            };
             if !recreate {
-                return Err(FOLDERS_CHANGED.into());
+                return Err(outdated.into());
             }
             remove_container(runtime)?;
         }
@@ -336,7 +381,7 @@ fn standalone_kubeconfig(k3s_yaml: &str, port: &str) -> Result<String, String> {
         "contexts".into(),
         Value::Sequence(vec![named(CONTEXT, "context", Value::Mapping(context))]),
     );
-    serde_norway::to_string(&kubeconfig).map_err(|e| e.to_string())
+    crate::cli::config::yaml_text(&kubeconfig)
 }
 
 /// Runs k3s on `runtime` with agent-sandbox and the Inference Gateway
@@ -422,6 +467,12 @@ mod tests {
         assert!(Runtime::Docker.node_args().is_empty());
         assert!(Runtime::Podman.node_args().contains(&GPU_DEVICES));
         assert!(Runtime::Podman.node_args().contains(&PODMAN_NODE_IP));
+    }
+
+    #[test]
+    fn only_podman_nodes_resolve_names_with_gos_resolver() {
+        assert!(!Runtime::Docker.node_args().contains(&GO_RESOLVER));
+        assert!(Runtime::Podman.node_args().contains(&GO_RESOLVER));
     }
 
     #[test]

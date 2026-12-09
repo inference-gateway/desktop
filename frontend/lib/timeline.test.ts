@@ -26,6 +26,9 @@ import {
   draftCount,
   fmtBytes,
   frameAspect,
+  frameClip,
+  redoStabilize,
+  stabilizeDraftCount,
   laneOrder,
   overlayCount,
   parseTimeline,
@@ -49,6 +52,10 @@ import {
   moveKf,
   clearKeys,
   removeKf,
+  clearGrade,
+  gradeFor,
+  lutPaths,
+  setGrade,
   type Clip,
   type Timeline,
 } from "./timeline";
@@ -92,6 +99,24 @@ const SAMPLE = JSON.stringify({
       kind: "overlay",
       clips: [
         { id: "o1", src: "media/title.webm", html: "cards/title.html", start: 1, end: 4, x: 0.1, y: "0.8", width: 0.5 },
+      ],
+    },
+  ],
+});
+
+const STABILIZE_BLOCK = {
+  source: "media/ride.mp4",
+  project: "media/ride.gyroflow",
+  preset: { version: 2, stabilization: { fov: 1.2, max_zoom: 130, horizon_lock_amount: 0 }, future_key: true },
+};
+const STABILIZED = JSON.stringify({
+  tracks: [
+    {
+      id: "video",
+      kind: "video",
+      clips: [
+        { id: "v1", start: 0, end: 20, src: "media/ride_stabilized.mp4", status: "done", stabilize: STABILIZE_BLOCK },
+        { id: "v2", start: 20, end: 30, src: "media/screen.mov" },
       ],
     },
   ],
@@ -149,6 +174,15 @@ describe("parseTimeline", () => {
     });
     const saved = parseTimeline(serializeTimeline(parseTimeline(raw)));
     expect(saved.tracks[0].clips[0].avatar).toBe("presenter");
+  });
+
+  test("keeps a stabilize block as written through a UI edit and a save", () => {
+    const edited = frameClip(parseTimeline(STABILIZED), "v1", { scale: 1.2 });
+    const saved = JSON.parse(serializeTimeline(edited));
+    expect(saved.tracks[0].clips[0].stabilize).toEqual(STABILIZE_BLOCK);
+    expect(saved.tracks[0].clips[0].src).toBe("media/ride_stabilized.mp4");
+    const sourceless = STABILIZED.replace('"source":"media/ride.mp4",', "");
+    expect(parseTimeline(sourceless).tracks[0].clips[0].stabilize).toBeUndefined();
   });
 
   test("rejects files without tracks and derives duration from clips", () => {
@@ -424,6 +458,24 @@ test("splitClip keeps a split spoken clip editable and marks the second half dra
   expect(s.tracks[1].clips[0].text).toBe("first");
 });
 
+test("splitClip keeps the stabilised file and its stabilize block on both halves", () => {
+  const halves = splitClip(parseTimeline(STABILIZED), "video", "v1", 8)!.tracks[0].clips.slice(0, 2);
+  expect(halves.map((c) => [c.src, c.status, c.offset])).toEqual([
+    ["media/ride_stabilized.mp4", "done", undefined],
+    ["media/ride_stabilized.mp4", "done", 8],
+  ]);
+  expect(halves.map((c) => c.stabilize)).toEqual([STABILIZE_BLOCK, STABILIZE_BLOCK]);
+});
+
+test("redoStabilize marks only a stabilised clip draft", () => {
+  const t = parseTimeline(STABILIZED);
+  const redo = redoStabilize(t, "v1");
+  expect(redo.tracks[0].clips[0]).toMatchObject({ status: "draft", stabilize: STABILIZE_BLOCK });
+  expect([draftCount(redo), stabilizeDraftCount(redo)]).toEqual([1, 1]);
+  expect(redoStabilize(t, "v2").tracks[0].clips[1].status).toBeUndefined();
+  expect(stabilizeDraftCount(t)).toBe(0);
+});
+
 test("splitClip and trimClip round-trip offset through parse/serialize", () => {
   const t = parseTimeline(SAMPLE);
   const s = splitClip(t, "video", "v1", 6)!;
@@ -657,6 +709,112 @@ describe("keyframes", () => {
     expect(clearKeys(t, "v1", "scale").tracks[0].clips[0].keys).toEqual({ x: [{ t: 2, v: 0.3 }] });
     expect(clearKeys(t, "v1").tracks[0].clips[0].keys).toBeUndefined();
     expect(removeKf(t, "v1", 2).tracks[0].clips[0].keys).toBeUndefined();
+  });
+});
+
+describe("colour grade", () => {
+  const graded = (root: unknown, clip: unknown) =>
+    parseTimeline(
+      JSON.stringify({
+        version: 1,
+        duration: 20,
+        grade: root,
+        tracks: [
+          {
+            id: "video",
+            kind: "video",
+            clips: [
+              { id: "v1", start: 0, end: 10, src: "media/a.mov", grade: clip },
+              { id: "v2", start: 10, end: 20, src: "media/b.mov" },
+            ],
+          },
+        ],
+      }),
+    );
+  const clipOf = (t: Timeline, id: string) => t.tracks[0].clips.find((c) => c.id === id)!;
+
+  test("a timeline without a grade parses and serializes byte-identical", () => {
+    const file = serializeTimeline({
+      version: 1,
+      duration: 10,
+      tracks: [{ id: "video", kind: "video", clips: [{ id: "v1", start: 0, end: 10, src: "media/a.mov" }] }],
+    });
+    expect(serializeTimeline(parseTimeline(file))).toBe(file);
+  });
+
+  test("an all-default grade is dropped, so it serializes like no grade", () => {
+    const t = graded({ brightness: 1, hue: 0, lut: "" }, { saturation: 1, intensity: 1 });
+    expect(t.grade).toBeUndefined();
+    expect(clipOf(t, "v1").grade).toBeUndefined();
+    expect(serializeTimeline(t)).not.toContain("grade");
+  });
+
+  test("numbers are clamped into their ranges and numeric strings read as numbers", () => {
+    const t = graded(
+      { brightness: 5, hue: -400, lut: "media/look.cube", intensity: -1 },
+      { contrast: -1, saturation: "1.5" },
+    );
+    expect(t.grade).toEqual({ brightness: 2, hue: -180, lut: "media/look.cube", intensity: 0 });
+    expect(clipOf(t, "v1").grade).toEqual({ contrast: 0, saturation: 1.5 });
+  });
+
+  test("a clip's grade merges over the timeline's key by key", () => {
+    const t = graded({ saturation: 0.8, lut: "media/look.cube", intensity: 0.5 }, { brightness: 1.2, saturation: 1.1 });
+    expect(gradeFor(t, clipOf(t, "v1"))).toEqual({
+      brightness: 1.2,
+      saturation: 1.1,
+      lut: "media/look.cube",
+      intensity: 0.5,
+    });
+    expect(gradeFor(t, clipOf(t, "v2"))).toEqual({ saturation: 0.8, lut: "media/look.cube", intensity: 0.5 });
+  });
+
+  test("a clip value matching the timeline is dropped, the untouched value still overrides it", () => {
+    expect(clipOf(graded({ saturation: 0.8 }, { saturation: 0.8 }), "v1").grade).toBeUndefined();
+    const reset = graded({ saturation: 0.8 }, { saturation: 1 });
+    expect(clipOf(reset, "v1").grade).toEqual({ saturation: 1 });
+    expect(gradeFor(reset, clipOf(reset, "v1"))).toBeUndefined();
+  });
+
+  test("an empty lut on a clip turns the timeline's LUT and its intensity off", () => {
+    const t = graded({ contrast: 1.1, lut: "media/look.cube", intensity: 0.5 }, { lut: "" });
+    expect(gradeFor(t, clipOf(t, "v1"))).toEqual({ contrast: 1.1 });
+  });
+
+  test("no grade anywhere, or an intensity with no LUT, grades nothing", () => {
+    const plain = graded(undefined, undefined);
+    expect(gradeFor(plain, clipOf(plain, "v1"))).toBeUndefined();
+    const stray = graded({ intensity: 0.5 }, undefined);
+    expect(gradeFor(stray, clipOf(stray, "v1"))).toBeUndefined();
+  });
+
+  test("setGrade edits a clip or the timeline and a value set back leaves no trace", () => {
+    const base = graded({ saturation: 0.8 }, undefined);
+    const bright = setGrade(base, "v1", { brightness: 1.3 });
+    expect(clipOf(bright, "v1").grade).toEqual({ brightness: 1.3 });
+    expect(clipOf(bright, "v2").grade).toBeUndefined();
+    expect(serializeTimeline(setGrade(bright, "v1", { brightness: 1 }))).toBe(serializeTimeline(base));
+
+    const root = setGrade(base, undefined, { hue: 30, lut: "media/look.cube" });
+    expect(root.grade).toEqual({ saturation: 0.8, hue: 30, lut: "media/look.cube" });
+    expect(setGrade(root, undefined, { saturation: 1, hue: 0, lut: "" }).grade).toEqual(undefined);
+    expect(setGrade(base, "v1", { saturation: 0.8 })).toEqual(base);
+  });
+
+  test("clearGrade resets a clip or the timeline, and a split keeps the grade on both halves", () => {
+    const t = graded({ hue: 20 }, { contrast: 1.4 });
+    expect(clipOf(clearGrade(t, "v1"), "v1").grade).toBeUndefined();
+    expect(clearGrade(t).grade).toBeUndefined();
+    expect(clearGrade(t).tracks).toBe(t.tracks);
+    const halves = splitClip(t, "video", "v1", 5)!.tracks[0].clips.filter((c) => c.start < 10);
+    expect(halves.map((c) => c.grade)).toEqual([{ contrast: 1.4 }, { contrast: 1.4 }]);
+  });
+
+  test("lutPaths names every LUT once, from the timeline and its video clips", () => {
+    const t = graded({ lut: "media/look.cube" }, { lut: "media/warm.cube" });
+    const both = setGrade(t, "v2", { lut: "media/look.cube" });
+    expect(lutPaths(both)).toEqual(["media/look.cube", "media/warm.cube"]);
+    expect(lutPaths(graded(undefined, { lut: "" }))).toEqual([]);
   });
 });
 

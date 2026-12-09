@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 const COPY_STATUS_MS = 5000;
 
-export function CopyButton({ text }: { text: string }) {
+export function CopyButton({ text, label = "Copy message text" }: { text: string; label?: string }) {
   const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
 
   const copy = () => {
@@ -31,7 +31,7 @@ export function CopyButton({ text }: { text: string }) {
       variant="secondary"
       onClick={copy}
       disabled={status === "copied"}
-      aria-label="Copy message text"
+      aria-label={label}
       className={cn(
         "self-start transition-opacity",
         status === "copied" && "text-green-600 dark:text-green-500",

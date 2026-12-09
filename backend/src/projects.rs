@@ -130,7 +130,7 @@ pub(crate) fn read_projects_in(home: &Path) -> serde_json::Value {
 /// Replaces projects.yaml with `val`. A file that does not parse is kept and
 /// the save fails, since the sidebar read it as empty and would erase it.
 pub(crate) fn write_projects_in(home: &Path, val: &serde_json::Value) -> Result<(), String> {
-    let text = serde_norway::to_string(val).map_err(|e| e.to_string())?;
+    let text = crate::cli::config::yaml_text(val)?;
     crate::cli::config::update_file(&projects_path(home), |_| Ok(text))
 }
 

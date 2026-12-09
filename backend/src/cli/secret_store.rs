@@ -36,7 +36,7 @@ pub(crate) fn read_stored_in(home: &Path) -> Vec<StoredSecret> {
 }
 
 pub(crate) fn write_stored_in(home: &Path, secrets: Vec<StoredSecret>) -> Result<(), String> {
-    let text = serde_norway::to_string(&SecretsFile { secrets }).map_err(|e| e.to_string())?;
+    let text = config::yaml_text(&SecretsFile { secrets })?;
     config::update_file(&secrets_path(home), |_| Ok(text))
 }
 

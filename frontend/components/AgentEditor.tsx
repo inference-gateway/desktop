@@ -1,5 +1,5 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { ImagePlus, KeyRound, Mail, X } from "lucide-react";
+import { ImagePlus, KeyRound, Mail, WandSparkles, X } from "lucide-react";
 import { useDesktop } from "@/store";
 import { useAgents } from "@/stores/agents";
 import { useSidebar } from "@/stores/sidebar";
@@ -13,9 +13,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+/** The CLI's cap on a role, a job title that fits in brackets after the name. */
+const ROLE_MAX_LENGTH = 40;
+
 const EMPTY: MarkdownAgent = {
   name: "",
   description: "",
+  role: "",
   emoji: "",
   model: "",
   workspace: "",
@@ -27,6 +31,9 @@ const EMPTY: MarkdownAgent = {
   avatar: null,
   path: "",
 };
+
+/** The boxes a wand fills from `infer agents suggest`. */
+type SuggestedField = "name" | "description" | "instructions";
 
 // Creating or editing an agent takes over the chat column, Grok Bot style:
 // profile on top, instructions below, and Save drops you into a chat with it.
@@ -40,8 +47,8 @@ export function AgentEditor() {
   const { setError } = useStatusActions();
   const { models } = useBackend();
   const { projectNames } = useSidebar();
-  const { agentEditor, closeAgentEditor } = useAgents();
-  const { saveAgent } = useDesktop();
+  const { agentEditor, closeAgentEditor, loadAgents } = useAgents();
+  const { saveAgent, openAgentEditor } = useDesktop();
   const existing = agentEditor?.agent ?? null;
   const [draft, setDraft] = useState<MarkdownAgent>(existing ?? EMPTY);
   const [emailKey, setEmailKey] = useState("");
@@ -50,6 +57,9 @@ export function AgentEditor() {
   const [savingInbox, setSavingInbox] = useState(false);
   const [inboxNotice, setInboxNotice] = useState("");
   const [saving, setSaving] = useState(false);
+  const [templating, setTemplating] = useState(false);
+  const [suggesting, setSuggesting] = useState<SuggestedField | null>(null);
+  const [suggested, setSuggested] = useState<SuggestedField | null>(null);
   const [animatedPick, setAnimatedPick] = useState<FluentEmoji | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [mcpServers, setMcpServers] = useState<string[]>([]);
@@ -130,14 +140,63 @@ export function AgentEditor() {
       const saved = await api.saveInboxSecret(existing.name, emailKey.trim());
       setInboxNotice(
         saved.workspaces.length > 0
-          ? `Saved as the secret ${saved.label} for workspace ${saved.workspaces.join(", ")}. Restart the CLI so the daemon loads it.`
-          : `Saved as the secret ${saved.label}. Assign it to the agent's computer under Settings > Secrets.`,
+          ? `Saved as the secret ${saved.label}. Workspace ${saved.workspaces.join(", ")} mails as this inbox through SendEmail from its next machine.`
+          : `Saved as the secret ${saved.label}. This computer mails as this inbox through SendEmail. Restart the CLI so it loads it.`,
       );
       if (saved.failures.length > 0) setError(`Not every cluster took the inbox key: ${saved.failures.join("; ")}`);
     } catch (e) {
       setError(String(e));
     } finally {
       setSavingInbox(false);
+    }
+  };
+
+  const suggest = async (field: SuggestedField) => {
+    setSuggesting(field);
+    try {
+      const answer = await api.suggestAgent(field === "name" ? "" : draft.role.trim(), draft.name);
+      set(field, answer[field]);
+      setSuggested(field);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setSuggesting(null);
+    }
+  };
+
+  const suggestedNotice = (field: SuggestedField, text: string) =>
+    suggested === field && (
+      <span aria-live="polite" className="text-[0.72rem] text-muted-foreground">
+        {text}
+      </span>
+    );
+
+  const suggestButton = (field: SuggestedField, label: string) => (
+    <button
+      type="button"
+      // Not a tab stop, so tabbing through the editor goes field to field
+      // (instructions tab into the email fields, e.g. agent-editor.yaml).
+      tabIndex={-1}
+      aria-label={label}
+      title={field === "name" || draft.role.trim() ? `${label} with infer agents suggest` : "Type a role first"}
+      disabled={suggesting !== null || (field !== "name" && !draft.role.trim())}
+      onClick={() => suggest(field)}
+      className="h-8 rounded-md px-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-50"
+    >
+      <WandSparkles size={16} className={suggesting === field ? "animate-pulse" : undefined} />
+    </button>
+  );
+
+  const startFromTemplate = async () => {
+    setTemplating(true);
+    try {
+      const created = await api.createAgentFromRole(draft);
+      await loadAgents();
+      openAgentEditor(created);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setTemplating(false);
     }
   };
 
@@ -238,16 +297,50 @@ export function AgentEditor() {
           <Label htmlFor="agent-name" className="text-[0.8rem] text-muted-foreground">
             Name
           </Label>
-          <Input
-            id="agent-name"
-            value={draft.name}
-            placeholder="code-reviewer"
-            autoFocus={!existing}
-            onKeyDown={advanceOnEnter("agent-description")}
-            onChange={(e) => set("name", normaliseAgentName(e.target.value))}
-          />
+          <div className="flex gap-2">
+            <Input
+              id="agent-name"
+              value={draft.name}
+              placeholder="code-reviewer"
+              autoFocus={!existing}
+              onKeyDown={advanceOnEnter("agent-role")}
+              onChange={(e) => set("name", normaliseAgentName(e.target.value))}
+            />
+            {!existing && suggestButton("name", "Suggest a name")}
+          </div>
+          {suggestedNotice("name", "Name suggested.")}
           <span className="text-[0.72rem] text-muted-foreground/70">
             {agentFolder(existing)}/{draft.name || "<name>"}.md
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="agent-role" className="text-[0.8rem] text-muted-foreground">
+            Role
+          </Label>
+          <div className="flex gap-2">
+            <Input
+              id="agent-role"
+              value={draft.role}
+              placeholder="tester"
+              maxLength={ROLE_MAX_LENGTH}
+              onKeyDown={advanceOnEnter("agent-description")}
+              onChange={(e) => set("role", e.target.value)}
+            />
+            {!existing && (
+              <Button
+                variant="outline"
+                disabled={!draft.name || !draft.role.trim() || templating}
+                onClick={startFromTemplate}
+                title="Write the agent from its role's template with infer agents create, then edit it here"
+              >
+                Start from role template
+              </Button>
+            )}
+          </div>
+          <span className="text-[0.72rem] text-muted-foreground/70">
+            Its job title, shown after its name as {draft.name || "<name>"} ({draft.role.trim() || "<role>"}). Tester,
+            reviewer, writer and researcher have a template of their own.
           </span>
         </div>
 
@@ -255,13 +348,17 @@ export function AgentEditor() {
           <Label htmlFor="agent-description" className="text-[0.8rem] text-muted-foreground">
             Description
           </Label>
-          <Input
-            id="agent-description"
-            value={draft.description}
-            placeholder="What it does and when another agent should hand work to it"
-            onKeyDown={advanceOnEnter("agent-instructions")}
-            onChange={(e) => set("description", e.target.value)}
-          />
+          <div className="flex gap-2">
+            <Input
+              id="agent-description"
+              value={draft.description}
+              placeholder="What it does and when another agent should hand work to it"
+              onKeyDown={advanceOnEnter("agent-instructions")}
+              onChange={(e) => set("description", e.target.value)}
+            />
+            {suggestButton("description", "Suggest a description")}
+          </div>
+          {suggestedNotice("description", "Description suggested.")}
         </div>
 
         <div className="flex flex-col gap-1">
@@ -379,14 +476,18 @@ export function AgentEditor() {
           <Label htmlFor="agent-instructions" className="text-[0.8rem] text-muted-foreground">
             Instructions
           </Label>
-          <textarea
-            id="agent-instructions"
-            value={draft.instructions}
-            rows={12}
-            placeholder="You are a senior reviewer. Read the changed files and report findings ordered by severity."
-            onChange={(e) => set("instructions", e.target.value)}
-            className="min-h-[12rem] resize-y rounded-lg border border-input bg-transparent px-3 py-2 font-mono text-[0.82rem] leading-relaxed text-foreground outline-none focus-visible:border-ring"
-          />
+          <div className="flex items-start gap-2">
+            <textarea
+              id="agent-instructions"
+              value={draft.instructions}
+              rows={12}
+              placeholder="You are a senior reviewer. Read the changed files and report findings ordered by severity."
+              onChange={(e) => set("instructions", e.target.value)}
+              className="min-h-[12rem] flex-1 resize-y rounded-lg border border-input bg-transparent px-3 py-2 font-mono text-[0.82rem] leading-relaxed text-foreground outline-none focus-visible:border-ring"
+            />
+            {suggestButton("instructions", "Suggest instructions")}
+          </div>
+          {suggestedNotice("instructions", "Instructions suggested.")}
         </div>
 
         <div className="flex flex-col gap-1">
@@ -433,7 +534,7 @@ export function AgentEditor() {
               disabled={!existing?.email.trim() || savingInbox}
               title={
                 existing?.email.trim()
-                  ? "Mint a key that can only use this inbox and keep it as AGENTMAIL_API_KEY for the agent's computer"
+                  ? "Mint a key that can only use this inbox and set up the agent's computer to mail through the SendEmail tool"
                   : "Save the agent with its inbox address first"
               }
               onClick={saveInboxSecret}
@@ -462,7 +563,8 @@ export function AgentEditor() {
             Comma-separated addresses or domains the agent may mail - with none it can only mail itself, and
             agent_mail.allowed_recipients in config.yaml caps every agent. The address travels with the agent's file,
             the API key stays in the credential store and never in the file. The inbox key saved as a secret can only
-            use this inbox, so the agent's computer never holds the API key.
+            use this inbox, so the agent's computer never holds the API key. An agent whose file lists tools must
+            include SendEmail in it.
           </span>
         </div>
 

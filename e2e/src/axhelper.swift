@@ -226,6 +226,21 @@ func composer() throws -> AXUIElement {
     return area
 }
 
+/// The plain text field that has keyboard focus in the app. The composer, a
+/// text area whose menus follow keystrokes, and a password field, which a set
+/// value never reaches as an input event, are left out.
+func focusedText() throws -> AXUIElement {
+    let app = AXUIElementCreateApplication(try appPid())
+    guard let element = attribute(app, kAXFocusedUIElementAttribute) else {
+        throw Failure(message: "nothing has focus")
+    }
+    let field = element as! AXUIElement
+    guard role(field) == kAXTextFieldRole, string(field, kAXSubroleAttribute) != kAXSecureTextFieldSubrole else {
+        throw Failure(message: "no plain text field has focus")
+    }
+    return field
+}
+
 func press(_ element: AXUIElement) throws {
     let result = AXUIElementPerformAction(element, kAXPressAction as CFString)
     guard result == .success else {
@@ -361,6 +376,12 @@ func serve(_ request: [String: Any]) throws -> Any {
         AXUIElementSetAttributeValue(area, kAXValueAttribute as CFString, text as CFString)
         usleep(valueSettle)
         return string(area, kAXValueAttribute)
+    case "focused_set":
+        let field = try focusedText()
+        let text = request["text"] as? String ?? ""
+        AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, text as CFString)
+        usleep(valueSettle)
+        return true
     case "drag":
         drag(from: try point(request["from"]), to: try point(request["to"]))
         return true

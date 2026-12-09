@@ -5,6 +5,7 @@ import {
   FileText,
   Film,
   Folder,
+  Hash,
   Mic,
   MonitorUp,
   Music,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { withReply } from "@/lib/reply";
+import { stopCommand } from "@/lib/rooms";
 import { subagentParentId } from "@/lib/transcript";
 import { useDesktop } from "@/store";
 import { useAgents } from "@/stores/agents";
@@ -325,7 +327,7 @@ export function Composer() {
   const { drivenId } = useComputers();
   const { setStatus, setError } = useStatusActions();
   const { composer } = useComposer();
-  const { openRoom, postToRoom } = useRooms();
+  const { openRoom, postToRoom, stopMembers } = useRooms();
   const menuContext = openRoom ? "room" : "chat";
   const menuAgents = openRoom
     ? openRoom.room.members.map(
@@ -554,7 +556,9 @@ export function Composer() {
   const onSend = () => {
     const composer = composerRef.current;
     if (openRoom && composer) {
-      void postToRoom(composer.value.trim());
+      const text = composer.value.trim();
+      const stop = stopCommand(text);
+      void (stop ? stopMembers(stop.member) : postToRoom(text));
       composer.value = "";
       autoGrow(composer);
       setMention(null);
@@ -639,9 +643,9 @@ export function Composer() {
         return;
       }
     }
-    if (suggestion && el.value === "" && (e.key === "Tab" || e.key === "Escape")) {
+    if (suggestion && el.value === "" && (e.key === "Tab" || e.key === "ArrowRight" || e.key === "Escape")) {
       e.preventDefault();
-      if (e.key === "Tab") {
+      if (e.key !== "Escape") {
         el.value = suggestion;
         autoGrow(el);
       }
@@ -702,7 +706,13 @@ export function Composer() {
   return (
     <div id="input-area" className="border-t border-border bg-card px-4 pb-4 pt-[0.6rem]">
       <StatusBar />
-      {currentAgent && (
+      {openRoom && (
+        <div className="mx-auto -mb-3 flex w-[calc(100%-1.5rem)] max-w-[50rem] items-center gap-2 rounded-t-[1rem] bg-secondary px-4 pb-4 pt-2 text-[0.85rem] text-muted-foreground">
+          <Hash size={14} className="shrink-0" />
+          <span className="min-w-0 flex-1 truncate">{`Posting to #${openRoom.room.name} - @ a member, or the router picks who answers`}</span>
+        </div>
+      )}
+      {!openRoom && currentAgent && (
         <div className="mx-auto -mb-3 flex w-[calc(100%-1.5rem)] max-w-[50rem] items-center gap-2 rounded-t-[1rem] bg-secondary px-4 pb-4 pt-2 text-[0.85rem] text-muted-foreground">
           <AgentAvatar
             agent={agents.find((a) => a.name === currentAgent) ?? { name: currentAgent, emoji: "", avatar: null }}
@@ -737,7 +747,7 @@ export function Composer() {
           )}
         </div>
       )}
-      {!currentAgent && (
+      {!openRoom && !currentAgent && (
         <div className="mx-auto -mb-3 flex w-[calc(100%-1.5rem)] max-w-[50rem] items-center gap-2 rounded-t-[1rem] bg-secondary px-4 pb-4 pt-2 text-[0.85rem] text-muted-foreground">
           <Folder size={14} className="shrink-0" />
           <span className="min-w-0 flex-1 truncate">{currentProject ?? "No project"}</span>
@@ -1010,15 +1020,17 @@ export function Composer() {
             ref={composerRef}
             rows={1}
             placeholder={
-              broadcasting
-                ? `Message ${selCount} selected project${selCount === 1 ? "" : "s"}...`
-                : suggestion
-                  ? suggestion
-                  : running
-                    ? "Write a follow-up..."
-                    : currentAgent
-                      ? `Message ${currentAgent}...`
-                      : "Message the orchestrator..."
+              openRoom
+                ? `Message #${openRoom.room.name}...`
+                : broadcasting
+                  ? `Message ${selCount} selected project${selCount === 1 ? "" : "s"}...`
+                  : suggestion
+                    ? suggestion
+                    : running
+                      ? "Write a follow-up..."
+                      : currentAgent
+                        ? `Message ${currentAgent}...`
+                        : "Message the orchestrator..."
             }
             disabled={!ready}
             onPaste={onPaste}

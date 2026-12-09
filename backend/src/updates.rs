@@ -136,7 +136,7 @@ fn latest_from_tags(versions: &[String]) -> String {
         .unwrap_or_default()
 }
 
-const GATEWAY_REPO: &str = "inference-gateway/inference-gateway";
+pub(crate) const GATEWAY_REPO: &str = "inference-gateway/inference-gateway";
 
 /// What each component can update to. The CLI is offered only the release this
 /// desktop is tested with, so a new CLI reaches users with the desktop that tests it.

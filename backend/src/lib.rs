@@ -150,6 +150,7 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             realize_hidden_windows(app);
             skills::install_bundled_skills();
+            compute::rented_gpu::watch_pod(app.handle().clone());
             let handle = app.handle().clone();
             match composer::watch_composer_file(handle.clone()) {
                 Ok(watcher) => {
@@ -175,6 +176,8 @@ pub fn run() {
             agent::send_message,
             markdown_agents::list_markdown_agents,
             markdown_agents::save_markdown_agent,
+            markdown_agents::create_agent_from_role,
+            markdown_agents::suggest_agent,
             markdown_agents::delete_markdown_agent,
             markdown_agents::pick_agent_avatar,
             markdown_agents::remove_agent_avatar,
@@ -243,8 +246,6 @@ pub fn run() {
             scheduler::open_url,
             updates::check_updates,
             updates::install_desktop_update,
-            stt::stt_status,
-            stt::prepare_stt,
             stt::transcribe_audio,
             tts_samples::list_voice_samples,
             tts_samples::add_voice_sample,
@@ -271,6 +272,7 @@ pub fn run() {
             timeline::import_project_file,
             timeline::list_project_media,
             timeline::prepare_content_tools,
+            timeline::gyroflow_path,
             timeline::export_begin,
             timeline::export_frame,
             timeline::export_end,
@@ -309,6 +311,7 @@ pub fn run() {
             composer::get_composer,
             rooms::list_rooms,
             rooms::post_room,
+            rooms::stop_room,
             rooms::follow_room,
             rooms::leave_room,
             room_config::read_rooms_settings,
@@ -338,6 +341,7 @@ pub fn run() {
             compute::workspaces::list_background_jobs,
             compute::workspaces::save_artifact,
             compute::workspaces::read_artifact,
+            compute::workspaces::send_file_to_computer,
             compute::workspaces::clean_machines,
             compute::workspaces::delete_machine,
             compute::workspaces::screen_control,
@@ -359,10 +363,18 @@ pub fn run() {
             compute::workspace_capabilities::workspace_capabilities,
             compute::workspace_settings::local_cluster_status,
             compute::workspace_settings::save_local_cluster_runtime,
+            compute::podman_machine::podman_machine,
+            compute::podman_machine::size_podman_machine,
+            compute::podman_machine::delete_podman_machine,
             compute::computer_resources::computer_resources,
             cluster_provisioning::provision_local_cluster,
             compute::cluster_folders::cluster_folders,
             compute::cluster_folders::save_cluster_folders,
+            compute::rented_gpu::gpu_settings,
+            compute::rented_gpu::deploy_gpu_pod,
+            compute::rented_gpu::terminate_gpu_pod,
+            compute::rented_gpu::list_gpu_pods,
+            compute::rented_gpu::set_gpu_idle_timeout,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

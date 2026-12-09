@@ -1,0 +1,29 @@
+name: on-demand GPU - a RunPod pod serves its model to the gateway until it is terminated
+narration:
+  - "Open Settings."
+  - "Switch to the Compute tab, where every kind of compute lives - the rented GPU below the clusters."
+  - "Add a RunPod API key."
+  - "Paste the key and save it with Enter."
+  - "auth.yaml keeps the key."
+  - "Deploy a pod with the default GPU and model."
+  - "Once llama.cpp answers, the pod reads Running."
+  - "Its model is offered to the gateway as a llamacpp model."
+  - "gpu.yaml records the pod, its endpoint and its token."
+  - "List the pods of the RunPod account."
+  - "Pods started elsewhere show up too."
+  - "Terminate the pod and billing stops."
+  - "Its card goes away."
+steps:
+  - click: { button: "Settings" }
+  - click: { button: "Compute" }
+  - click: { button: "Add RunPod key" }
+  - type: "rpa_e2e_key"
+  - wait_for: { file: "e2e/artifacts/home/.infer/auth.yaml", contains: "RUNPOD_API_KEY: rpa_e2e_key", timeout: 10 }
+  - click: { button: "Deploy GPU pod" }
+  - wait_for: { text: "Running", timeout: 30 }
+  - wait_for: { text: "llamacpp/deepreinforce-ai/Ornith-1.0-9B-GGUF:Q4_K_M", timeout: 5 }
+  - wait_for: { file: "e2e/artifacts/home/.infer/gpu.yaml", contains: "id: mock-pod", timeout: 10 }
+  - click: { button: "List RunPod pods" }
+  - wait_for: { text: "mock-training-pod", timeout: 10 }
+  - click: { button: "Terminate GPU pod" }
+  - wait_gone: { button: "Terminate GPU pod", timeout: 10 }

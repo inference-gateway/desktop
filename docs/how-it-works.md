@@ -12,7 +12,7 @@ The app also installs a bundled `desktop-projects` skill under `~/.infer/skills/
 
 ## Updating
 
-The app updates itself. When a newer release is available the top bar shows an update button (the same one is in Settings under Updates). Clicking it reinstalls the `infer` CLI and gateway binaries, the gateway through the CLI, then downloads the new app bundle, verifies its signature and relaunches. Checks run at startup and every 6 hours. The gateway release picked there is saved as the CLI's `gateway.version`, so the CLI keeps the gateway on it - updating to the newest one sets it back to `latest`.
+The app updates itself. When a newer release is available the top bar shows an update button (the same one is in Settings under Updates). Clicking it reinstalls the `infer` CLI and gateway binaries, the gateway through the CLI at the release the check found, then downloads the new app bundle, verifies its signature and relaunches. Checks run at startup and every 6 hours. The gateway release picked there is saved as the CLI's `gateway.version`, so the CLI keeps the gateway on it - updating to the newest one sets it back to `latest`.
 
 On Windows the gateway reinstall step does not run, for the same reason as above: the gateway is not downloaded automatically there, so the binary at `~/.infer/bin/inference-gateway.exe` is left as is unless you update it yourself or point the gateway URL at a gateway you run, and the gateway already serving that URL keeps running across the update.
 
@@ -39,6 +39,8 @@ The `infer` CLI the app installs is published for more targets, each a tarball h
 
 ### Content and voice tools
 
-The prebuilt content and voice tools (ffmpeg, whisper-cli) come from the [binaries release](https://github.com/inference-gateway/binaries) and are managed by the CLI in `~/.infer/bin/tools`. The app checks them with `infer binaries status` and runs `infer binaries install` for any that are missing or stale (sha256 no longer matching the release), so an outdated copy is upgraded and a current one is kept.
+The prebuilt content tool (ffmpeg) comes from the [binaries release](https://github.com/inference-gateway/binaries) and is managed by the CLI in `~/.infer/bin/tools`. The app checks it with `infer binaries status` and runs `infer binaries install` when it is missing or stale (sha256 no longer matching the release), so an outdated copy is upgraded and a current one is kept.
 
-They are published for Apple Silicon macOS, Linux amd64/arm64 and Windows amd64 only - the Intel Mac (macOS x86_64) assets were dropped in binaries v0.5.0 and the app skips the install there instead of failing. On an Intel Mac, install the tools yourself and the app picks them up from PATH: voice input needs a whisper.cpp CLI (`brew install whisper-cpp`, or point `WHISPER_BIN` at the binary), and content projects need a full ffmpeg with H.264 encoding (`brew install ffmpeg`) for keyframes and export.
+It is published for Apple Silicon macOS, Linux amd64/arm64 and Windows amd64 only - the Intel Mac (macOS x86_64) assets were dropped in binaries v0.5.0 and the app skips the install there instead of failing. On an Intel Mac, install ffmpeg yourself and the app picks it up from PATH: content projects need a full ffmpeg with H.264 encoding (`brew install ffmpeg`) for keyframes and export.
+
+Voice input and transcription run in the gateway, which the app starts with `TRANSCRIPTIONS_ENABLED=true`. The gateway downloads whisper.cpp's `whisper-cli` and the tiny whisper model into `~/.infer` on its first start, each pinned to a sha256 in the gateway, and a `whisper-cli` on PATH (`brew install whisper-cpp` on an Intel Mac) takes the place of the download.

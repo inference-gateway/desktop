@@ -94,11 +94,40 @@ fn chosen_gateway_version(tag: Option<&str>) -> &str {
     tag.unwrap_or(LATEST_GATEWAY_VERSION)
 }
 
+/// The release a reinstall installs: the one picked, otherwise the newest the
+/// update check sees. Naming it keeps the CLI from looking `latest` up itself,
+/// a lookup it gives a few seconds and silently keeps the old binary after.
+fn release_to_install(tag: Option<&str>) -> Option<String> {
+    tag.map(str::to_owned).or_else(|| {
+        crate::updates::recent_tags(crate::updates::GATEWAY_REPO)
+            .into_iter()
+            .next()
+    })
+}
+
+fn gateway_install_args(release: Option<&str>) -> Vec<&str> {
+    match release {
+        Some(tag) => vec!["gateway", "install", "--version", tag],
+        None => vec!["gateway", "install"],
+    }
+}
+
+/// The binary a reinstall left behind, against the release it asked for.
+fn installed_release_matches(bin: &Path, release: Option<&str>) -> Result<(), String> {
+    let Some(wanted) = release.and_then(crate::updates::parse_version) else {
+        return Ok(());
+    };
+    match crate::updates::installed_version(bin, "--version") {
+        Some(installed) if installed != wanted => Err(format!(
+            "infer gateway install left gateway {installed} in place instead of {wanted}"
+        )),
+        _ => Ok(()),
+    }
+}
+
 fn run_infer(args: &[&str]) -> Result<(), String> {
-    let output = crate::env::command(crate::env::infer_bin_path())
+    let output = crate::cli::launch::infer_base_command()
         .args(args)
-        .env("HOME", crate::env::home_dir())
-        .envs(crate::cli::launch::infer_env())
         .output()
         .map_err(|e| format!("Failed to run infer {}: {e}", args.join(" ")))?;
     if output.status.success() {
@@ -126,16 +155,21 @@ pub(crate) fn ensure_gateway_binary(
         return Err("Automatic gateway download is not supported on Windows yet".into());
     }
 
-    if mode == GatewayStart::Reinstall {
-        crate::cli::config::update_config_file(|existing| {
-            crate::cli::config::merge_gateway_version(existing, chosen_gateway_version(tag))
-        })?;
-    }
-    run_infer(&["gateway", "install"])?;
+    let release = match mode {
+        GatewayStart::Reinstall => {
+            crate::cli::config::update_config_file(|existing| {
+                crate::cli::config::merge_gateway_version(existing, chosen_gateway_version(tag))
+            })?;
+            release_to_install(tag)
+        }
+        _ => None,
+    };
+    run_infer(&gateway_install_args(release.as_deref()))?;
 
     if !bin.exists() {
         return Err("infer gateway install left no gateway binary".into());
     }
+    installed_release_matches(&bin, release.as_deref())?;
     Ok(bin)
 }
 
@@ -183,6 +217,7 @@ pub(crate) fn spawn_gateway(bin: &Path) -> Result<std::process::Child, String> {
     let cfg = crate::cli::config::read_config();
     crate::env::command(bin)
         .envs(auth_env())
+        .envs(crate::compute::rented_gpu::llamacpp_env())
         .envs(collector_env())
         .envs(audio_env(
             cfg.text_to_speech_enabled,
@@ -193,6 +228,7 @@ pub(crate) fn spawn_gateway(bin: &Path) -> Result<std::process::Child, String> {
         .env("TELEMETRY_ENABLED", "true")
         .env("TELEMETRY_TRACING_ENABLED", "true")
         .env("IMAGES_ENABLED", "true")
+        .env("TRANSCRIPTIONS_ENABLED", "true")
         .env("CLIENT_RESPONSE_HEADER_TIMEOUT", "200s")
         .env("SERVER_WRITE_TIMEOUT", "200s")
         .stdout(std::process::Stdio::null())
@@ -238,6 +274,22 @@ mod tests {
     fn a_reinstall_records_the_picked_release_or_the_latest() {
         assert_eq!(chosen_gateway_version(Some("v0.63.1")), "v0.63.1");
         assert_eq!(chosen_gateway_version(None), LATEST_GATEWAY_VERSION);
+    }
+
+    #[test]
+    fn a_reinstall_names_the_release_the_cli_installs() {
+        assert_eq!(
+            gateway_install_args(Some("v0.71.3")),
+            ["gateway", "install", "--version", "v0.71.3"]
+        );
+        assert_eq!(gateway_install_args(None), ["gateway", "install"]);
+    }
+
+    #[test]
+    fn a_missing_gateway_only_counts_against_the_release_asked_for() {
+        let missing = Path::new("/nonexistent/inference-gateway");
+        assert_eq!(installed_release_matches(missing, None), Ok(()));
+        assert_eq!(installed_release_matches(missing, Some("v0.71.3")), Ok(()));
     }
 
     #[test]

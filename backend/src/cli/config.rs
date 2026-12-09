@@ -26,7 +26,8 @@ pub(crate) fn read_auth() -> BTreeMap<String, String> {
 
 /// Non-empty (KEY, value) pairs to inject as environment variables. An agent's
 /// AgentMail owner key stays out, so no worker can change its allowlist, inboxes or keys.
-/// A secret stays out too, since it goes only where Settings > Secrets assigns it.
+/// A secret stays out too, since it goes only where Settings > Secrets assigns it,
+/// and so does the RunPod key, which rents GPUs on the user's bill.
 pub(crate) fn auth_env() -> Vec<(String, String)> {
     api_keys_in(read_auth())
 }
@@ -35,8 +36,14 @@ fn api_keys_in(auth: BTreeMap<String, String>) -> Vec<(String, String)> {
     auth.into_iter()
         .filter(|(_, v)| !v.is_empty())
         .filter(|(k, _)| !k.starts_with(AGENT_KEY_PREFIX) && !k.starts_with(SECRET_KEY_PREFIX))
+        .filter(|(k, _)| k != RUNPOD_API_KEY)
         .collect()
 }
+
+/// The auth.yaml key holding the RunPod API key the on-demand GPU under
+/// Settings > Compute deploys pods with, the name the CLI's `infer compute gpus`
+/// reads it under too.
+pub(crate) const RUNPOD_API_KEY: &str = "RUNPOD_API_KEY";
 
 /// The auth.yaml key prefix of a secret's value. It is no environment variable
 /// name, so neither the CLI nor `auth_env` ever reads one as a provider key.
@@ -126,7 +133,7 @@ fn merged_auth(existing: Option<&str>, keys: BTreeMap<String, String>) -> Result
         };
     }
     stored.retain(|_, value| !value.trim().is_empty());
-    serde_norway::to_string(&stored).map_err(|e| e.to_string())
+    yaml_text(&stored)
 }
 
 /// The cap `agent_mail.allowed_recipients` in config.yaml puts on every agent's
@@ -479,10 +486,7 @@ fn schedule_enabled_in(home: &Path) -> bool {
 /// kept as found. A file holding only this key leaves the CLI's defaults for
 /// the rest of the tools.
 fn merge_schedule_enabled(existing: Option<&str>, enabled: bool) -> Result<String, String> {
-    let mut val = config_mapping(existing);
-    let map = val
-        .as_mapping_mut()
-        .ok_or("tools.yaml is not a YAML mapping")?;
+    let mut map = config_mapping(existing);
     let tools = map
         .entry("tools".into())
         .or_insert_with(|| Value::Mapping(Default::default()));
@@ -490,7 +494,29 @@ fn merge_schedule_enabled(existing: Option<&str>, enabled: bool) -> Result<Strin
         .as_mapping_mut()
         .ok_or("the tools key of tools.yaml is not a mapping")?;
     set_section(tmap, "schedule", vec![("enabled", enabled.into())]);
-    serde_norway::to_string(&val).map_err(|e| e.to_string())
+    yaml_text(&map)
+}
+
+/// `tools.yaml` with the SendEmail tool set to `section`, every other key
+/// kept as found.
+fn merge_send_email(existing: Option<&str>, section: Value) -> Result<String, String> {
+    let mut map = config_mapping(existing);
+    let tools = map
+        .entry("tools".into())
+        .or_insert_with(|| Value::Mapping(Default::default()));
+    tools
+        .as_mapping_mut()
+        .ok_or("the tools key of tools.yaml is not a mapping")?
+        .insert("send_email".into(), section);
+    yaml_text(&map)
+}
+
+/// Saves the SendEmail tool's settings where the CLI reads them, so this
+/// computer mails as the inbox `section` names.
+pub(crate) fn save_send_email_in(home: &Path, section: Value) -> Result<(), String> {
+    update_file(&tools_path_in(home), |existing| {
+        merge_send_email(existing, section)
+    })
 }
 
 /// Saves the scheduling switch where the CLI reads it, touching `tools.yaml`
@@ -507,10 +533,16 @@ pub(crate) fn save_schedule_enabled_in(home: &Path, enabled: bool) -> Result<(),
 /// Parse `text` as a YAML mapping, or start from a fresh one, so a reader gets
 /// defaults for a file it cannot use. A write never reaches this with such a
 /// file: `update_file` refuses it first, and the file stays as it is.
-pub(crate) fn config_mapping(text: Option<&str>) -> serde_norway::Value {
-    text.and_then(|t| serde_norway::from_str::<serde_norway::Value>(t).ok())
-        .filter(serde_norway::Value::is_mapping)
-        .unwrap_or_else(|| serde_norway::Value::Mapping(Default::default()))
+pub(crate) fn config_mapping(text: Option<&str>) -> Mapping {
+    match text.and_then(|t| serde_norway::from_str::<Value>(t).ok()) {
+        Some(Value::Mapping(map)) => map,
+        _ => Mapping::new(),
+    }
+}
+
+/// `value` as YAML text, with the error as the string a command returns.
+pub(crate) fn yaml_text(value: &impl serde::Serialize) -> Result<String, String> {
+    serde_norway::to_string(value).map_err(|e| e.to_string())
 }
 
 pub(crate) fn scalar(value: &Value) -> Option<String> {
@@ -579,10 +611,9 @@ pub(crate) fn remove_named(
     file: &str,
     name: &str,
 ) -> Result<String, String> {
-    let mut yaml = config_mapping(yaml);
-    let root = yaml.as_mapping_mut().ok_or("yaml root is not a mapping")?;
-    named_entries(root, key, file)?.retain(|entry| !named(entry, name));
-    serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+    let mut root = config_mapping(yaml);
+    named_entries(&mut root, key, file)?.retain(|entry| !named(entry, name));
+    yaml_text(&root)
 }
 
 /// Parse `s` as an integer, falling back to `default` for empty/garbage input so
@@ -686,8 +717,8 @@ fn insert_settings_read_back_fields(map: &mut serde_norway::Mapping, cfg: &Deskt
 /// clobber a newer model chosen from the composer). The file allowlist is
 /// written only when it differs from the shipped default (see SUPERSEDED_ALLOWED_MIMES).
 pub(crate) fn merge_config(existing: Option<&str>, cfg: &DesktopConfig) -> Result<String, String> {
-    let mut yaml = config_mapping(existing);
-    let map = yaml.as_mapping_mut().ok_or("yaml root is not a mapping")?;
+    let mut root = config_mapping(existing);
+    let map = &mut root;
 
     let storage = map
         .entry("storage".into())
@@ -745,6 +776,7 @@ pub(crate) fn merge_config(existing: Option<&str>, cfg: &DesktopConfig) -> Resul
 
     set_speech_section(map, cfg);
     set_section(map, "text_to_video", video_settings(cfg));
+    set_section(map, "transcribe", vec![("enabled", true.into())]);
 
     let chat = map
         .entry("chat".into())
@@ -853,13 +885,12 @@ pub(crate) fn merge_config(existing: Option<&str>, cfg: &DesktopConfig) -> Resul
         );
     }
 
-    serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+    yaml_text(&root)
 }
 
 /// Merge only the top-level `default_model` key into the existing config text.
 pub(crate) fn merge_default_model(existing: Option<&str>, model: &str) -> Result<String, String> {
-    let mut yaml = config_mapping(existing);
-    let map = yaml.as_mapping_mut().ok_or("yaml root is not a mapping")?;
+    let mut map = config_mapping(existing);
     map.remove("default_model");
     let agent = map
         .entry("agent".into())
@@ -871,7 +902,7 @@ pub(crate) fn merge_default_model(existing: Option<&str>, model: &str) -> Result
         .as_mapping_mut()
         .ok_or("agent is not a mapping")?
         .insert("model".into(), model.to_string().into());
-    serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+    yaml_text(&map)
 }
 
 /// Merge only `gateway.version` into the existing config text. `infer config
@@ -881,8 +912,7 @@ pub(crate) fn merge_gateway_version(
     existing: Option<&str>,
     version: &str,
 ) -> Result<String, String> {
-    let mut yaml = config_mapping(existing);
-    let map = yaml.as_mapping_mut().ok_or("yaml root is not a mapping")?;
+    let mut map = config_mapping(existing);
     let gateway = map
         .entry("gateway".into())
         .or_insert_with(|| serde_norway::Value::Mapping(Default::default()));
@@ -893,7 +923,7 @@ pub(crate) fn merge_gateway_version(
         .as_mapping_mut()
         .ok_or("gateway is not a mapping")?
         .insert("version".into(), version.to_string().into());
-    serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+    yaml_text(&map)
 }
 
 /// Serializes every `update_file`, so two edits of one file at once never drop
@@ -1091,11 +1121,13 @@ mod tests {
             BTreeMap::from([
                 ("OPENAI_API_KEY".to_string(), " sk-test ".to_string()),
                 ("GROQ_API_KEY".to_string(), "".to_string()),
+                (RUNPOD_API_KEY.to_string(), "rpa_billing".to_string()),
             ]),
         )
         .unwrap();
         assert_eq!(agent_api_key_in(&home, "code-reviewer"), "am_us_owner");
         assert_eq!(secret_value_in(&home, "code-reviewer-inbox"), "am_inbox");
+        assert_eq!(read_auth_in(&home)[RUNPOD_API_KEY], "rpa_billing");
         assert_eq!(
             api_keys_in(read_auth_in(&home)),
             vec![("OPENAI_API_KEY".to_string(), "sk-test".to_string())]
@@ -1728,6 +1760,19 @@ mod tests {
         assert_eq!(merged["enabled"].as_bool(), Some(true));
         assert_eq!(merged["tools"]["bash"]["enabled"].as_bool(), Some(false));
         assert_eq!(merged["tools"]["schedule"]["enabled"].as_bool(), Some(true));
+    }
+
+    #[test]
+    fn the_send_email_section_replaces_the_old_one_and_keeps_the_rest() {
+        let existing = "tools:\n  bash:\n    enabled: false\n  send_email:\n    provider: smtp\n    smtp:\n      host: old\n";
+        let section: Value = serde_norway::from_str("enabled: true\nprovider: http\n").unwrap();
+        let merged = parse_yaml(&merge_send_email(Some(existing), section).unwrap());
+        assert_eq!(merged["tools"]["bash"]["enabled"].as_bool(), Some(false));
+        assert_eq!(
+            merged["tools"]["send_email"]["provider"].as_str(),
+            Some("http")
+        );
+        assert!(merged["tools"]["send_email"]["smtp"].is_null());
     }
 
     #[test]

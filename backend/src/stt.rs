@@ -1,321 +1,130 @@
-use crate::cli::binaries::{self, owned_bin};
-use crate::download::ProgressEvent;
-use crate::env::{infer_dir, mock_mode};
-use std::io::{Read, Write};
-use std::path::PathBuf;
-use tauri::ipc::Channel;
+use crate::cli::infer::gateway_url;
+use crate::env::mock_mode;
+use crate::error::blocking_string;
+use std::time::Duration;
+use ureq::http::StatusCode;
+use ureq::unversioned::multipart::{Form, Part};
 
-// --- Speech-to-text (desktop-owned whisper.cpp) ---
-// The desktop owns its own STT: it resolves a whisper.cpp binary (the CLI-managed
-// copy, see binaries.rs, then the CLI's whisper-cli/whisper-cpp candidates on
-// PATH) and downloads the GGML model from HuggingFace into ~/.infer/models/whisper.
-// Audio is captured in the WebView and handed here as WAV bytes; whisper turns it
-// into text. No ffmpeg, no CGO.
+/// The gateway's built-in whisper.cpp model.
+const TRANSCRIPTION_MODEL: &str = "local/whisper-tiny";
+const TRANSCRIPTIONS_PATH: &str = "/v1/audio/transcriptions";
+const MODEL_FIELD: &str = "model";
+const FILE_FIELD: &str = "file";
+const RECORDING_FILE_NAME: &str = "speech.wav";
+const WAV_MEDIA_TYPE: &str = "audio/wav";
+const MOCK_TRANSCRIPT: &str = "this is a mock transcription";
 
-pub(crate) const WHISPER_MODEL_FILE: &str = "ggml-tiny.bin";
-pub(crate) const WHISPER_MODEL_URL: &str =
-    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin";
+/// Covers the gateway's own two-minute transcription limit and the upload.
+const TRANSCRIBE_TIMEOUT: Duration = Duration::from_secs(150);
 
-pub(crate) fn whisper_model_path() -> PathBuf {
-    infer_dir()
-        .join("models")
-        .join("whisper")
-        .join(WHISPER_MODEL_FILE)
+/// The gateway's answer to a json transcription.
+#[derive(serde::Deserialize)]
+struct Transcription {
+    text: String,
 }
 
-pub(crate) fn is_executable_file(p: &std::path::Path) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::metadata(p)
-            .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-            .unwrap_or(false)
-    }
-    #[cfg(not(unix))]
-    {
-        p.is_file()
-    }
-}
-
-/// First matching executable named `name` on PATH.
-pub(crate) fn find_on_path(name: &str) -> Option<PathBuf> {
-    for dir in std::env::split_paths(&crate::env::composed_path()) {
-        let candidate = dir.join(name);
-        if is_executable_file(&candidate) {
-            return Some(candidate);
-        }
-        #[cfg(windows)]
-        {
-            let exe = dir.join(format!("{}.exe", name));
-            if is_executable_file(&exe) {
-                return Some(exe);
-            }
-        }
-    }
-    None
-}
-
-/// Resolve the whisper binary: WHISPER_BIN override, then the CLI-managed copy in
-/// ~/.infer/bin/tools, then whisper-cli/whisper-cpp on PATH. `None` drives the
-/// greyed-out mic in the UI.
-pub(crate) fn whisper_bin_path() -> Option<PathBuf> {
-    if let Ok(p) = std::env::var("WHISPER_BIN") {
-        let pb = PathBuf::from(p);
-        if pb.exists() {
-            return Some(pb);
-        }
-    }
-    if let Some(p) = owned_bin("whisper-cli") {
-        return Some(p);
-    }
-    ["whisper-cli", "whisper-cpp"]
-        .iter()
-        .find_map(|name| find_on_path(name))
-}
-
-/// Stream `reader` into `tmp`, reporting (received, total) progress. Leaves `tmp`
-/// on error for the caller to remove.
-pub(crate) fn stream_to_file(
-    mut reader: impl Read,
-    tmp: &std::path::Path,
-    total: u64,
-    mut on_progress: impl FnMut(u64, u64),
-) -> Result<(), String> {
-    let mut file = std::fs::File::create(tmp).map_err(|e| e.to_string())?;
-    let mut buf = [0u8; 8192];
-    let mut received = 0u64;
-    loop {
-        let n = reader.read(&mut buf).map_err(|e| e.to_string())?;
-        if n == 0 {
-            break;
-        }
-        received += n as u64;
-        file.write_all(&buf[..n]).map_err(|e| e.to_string())?;
-        on_progress(received, total);
-    }
-    Ok(())
-}
-
-/// Ensure the GGML model exists, downloading it once (atomic temp -> rename).
-/// Not checksum-verified: HuggingFace's resolve/ layout has no per-file digest,
-/// matching the CLI.
-pub(crate) fn ensure_whisper_model(on_progress: impl FnMut(u64, u64)) -> Result<PathBuf, String> {
-    let dest = whisper_model_path();
-    if dest.exists() {
-        return Ok(dest);
-    }
-    let dir = dest.parent().ok_or("bad model path")?;
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let tmp = dir.join(format!("{}.partial", WHISPER_MODEL_FILE));
-    let resp = ureq::get(WHISPER_MODEL_URL)
-        .call()
-        .map_err(|e| format!("Failed to download model: {}", e))?;
-    let total: u64 = resp
-        .headers()
-        .get("Content-Length")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0);
-    let reader = resp.into_body().into_reader();
-    if let Err(e) = stream_to_file(reader, &tmp, total, on_progress) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
-    }
-    std::fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
-    Ok(dest)
-}
-
-/// Strip whisper's bracketed non-speech markers ([BLANK_AUDIO], (music), ...)
-/// and collapse whitespace. A no-speech clip therefore yields "".
-pub(crate) fn clean_transcript(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    let mut sq = 0i32;
-    let mut rp = 0i32;
-    for c in raw.chars() {
-        match c {
-            '[' => sq += 1,
-            ']' if sq > 0 => sq -= 1,
-            '(' => rp += 1,
-            ')' if rp > 0 => rp -= 1,
-            _ if sq == 0 && rp == 0 => out.push(c),
-            _ => {}
-        }
-    }
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-pub(crate) fn next_tmp_id() -> u64 {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    COUNTER.fetch_add(1, Ordering::Relaxed)
-}
-
-pub(crate) fn run_whisper(
-    bin: &std::path::Path,
-    model: &std::path::Path,
-    wav: &std::path::Path,
-) -> Result<String, String> {
-    let output = crate::env::command(bin)
-        .arg("-m")
-        .arg(model)
-        .arg("-f")
-        .arg(wav)
-        .arg("-nt")
-        .arg("-np")
-        .output()
-        .map_err(|e| format!("Failed to run whisper: {}", e))?;
-    if !output.status.success() {
-        return Err(format!(
-            "whisper failed: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
-    }
-    Ok(clean_transcript(&String::from_utf8_lossy(&output.stdout)))
-}
-
-#[derive(Clone, serde::Serialize)]
-pub(crate) struct SttStatus {
-    binary: bool,
-    model: bool,
-    downloadable: bool,
-    hint: String,
-}
-
-/// The speech-to-text engine behind the mic. The commands ask through this,
-/// so mock mode swaps whisper for `MockStt` in one place, `stt`.
-trait Stt {
-    /// Whether voice input is usable and, if not, why - so the frontend can
-    /// grey the mic and show the right tooltip.
-    fn status(&self) -> SttStatus;
-    /// Makes sure the binary and the model are present, reporting progress the
-    /// way the CLI install does.
-    fn prepare(&self, on_event: &Channel<ProgressEvent>) -> Result<(), String>;
-    /// The text spoken in WAV bytes (16kHz mono, produced by the WebView).
-    fn transcribe(&self, wav: &[u8]) -> Result<String, String>;
-}
-
-fn stt() -> Box<dyn Stt> {
-    if mock_mode() {
-        Box::new(MockStt)
-    } else {
-        Box::new(Whisper)
-    }
-}
-
-/// Voice input that is always ready and hears the same sentence every time.
-struct MockStt;
-
-impl Stt for MockStt {
-    fn status(&self) -> SttStatus {
-        SttStatus {
-            binary: true,
-            model: true,
-            downloadable: false,
-            hint: String::new(),
-        }
-    }
-
-    fn prepare(&self, on_event: &Channel<ProgressEvent>) -> Result<(), String> {
-        let _ = on_event.send(ProgressEvent::Ready);
-        Ok(())
-    }
-
-    fn transcribe(&self, _wav: &[u8]) -> Result<String, String> {
-        Ok("this is a mock transcription".into())
-    }
-}
-
-/// whisper.cpp with the GGML model in ~/.infer/models/whisper.
-struct Whisper;
-
-impl Stt for Whisper {
-    fn status(&self) -> SttStatus {
-        let binary = whisper_bin_path().is_some();
-        let downloadable = !binary && binaries::has_prebuilt("whisper-cli");
-        let hint = if !binary && !downloadable {
-            "No prebuilt voice tools for this platform - install whisper-cli or whisper-cpp on PATH (or set WHISPER_BIN) to enable voice input".into()
-        } else {
-            String::new()
-        };
-        SttStatus {
-            binary,
-            model: whisper_model_path().exists(),
-            downloadable,
-            hint,
-        }
-    }
-
-    fn prepare(&self, on_event: &Channel<ProgressEvent>) -> Result<(), String> {
-        let _ = on_event.send(ProgressEvent::Checking);
-        if whisper_bin_path().is_none() {
-            binaries::ensure(&["whisper-cli"], on_event)?;
-        }
-        ensure_whisper_model(|received, total| {
-            let _ = on_event.send(ProgressEvent::Downloading { received, total });
-        })?;
-        let _ = on_event.send(ProgressEvent::Ready);
-        Ok(())
-    }
-
-    fn transcribe(&self, wav: &[u8]) -> Result<String, String> {
-        let bin = whisper_bin_path().ok_or("whisper-cli not found")?;
-        let model = ensure_whisper_model(|_, _| {})?;
-        let tmp = std::env::temp_dir().join(format!(
-            "infer-stt-{}-{}.wav",
-            std::process::id(),
-            next_tmp_id()
-        ));
-        std::fs::write(&tmp, wav).map_err(|e| e.to_string())?;
-        let result = run_whisper(&bin, &model, &tmp);
-        let _ = std::fs::remove_file(&tmp);
-        result
-    }
-}
-
-#[tauri::command]
-pub(crate) async fn stt_status() -> Result<SttStatus, String> {
-    tokio::task::spawn_blocking(|| stt().status())
-        .await
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub(crate) async fn prepare_stt(on_event: Channel<ProgressEvent>) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || stt().prepare(&on_event))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
+/// The text spoken in a WAV recording (16 kHz mono, produced by the WebView),
+/// transcribed by the gateway. Mock mode hears the same sentence every time.
 #[tauri::command]
 pub(crate) async fn transcribe_audio(wav: Vec<u8>) -> Result<String, String> {
-    tokio::task::spawn_blocking(move || stt().transcribe(&wav))
-        .await
-        .map_err(|e| e.to_string())?
+    if mock_mode() {
+        return Ok(MOCK_TRANSCRIPT.into());
+    }
+    blocking_string(move || transcribe(&wav)).await
+}
+
+fn transcribe(wav: &[u8]) -> Result<String, String> {
+    let url = format!(
+        "{}{}",
+        gateway_url().trim_end_matches('/'),
+        TRANSCRIPTIONS_PATH
+    );
+    let recording = Part::bytes(wav)
+        .file_name(RECORDING_FILE_NAME)
+        .mime_str(WAV_MEDIA_TYPE)
+        .map_err(|e| e.to_string())?;
+    let form = Form::new()
+        .text(MODEL_FIELD, TRANSCRIPTION_MODEL)
+        .part(FILE_FIELD, recording);
+    let mut resp = ureq::post(&url)
+        .config()
+        .timeout_global(Some(TRANSCRIBE_TIMEOUT))
+        .http_status_as_error(false)
+        .build()
+        .send(form)
+        .map_err(|e| format!("Gateway unreachable at {url}: {e}"))?;
+    let body = resp
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| e.to_string())?;
+    transcript_text(resp.status(), &body, &url)
+}
+
+/// The text of a transcription, or why the gateway at `url` refused it, in
+/// words the composer can show.
+fn transcript_text(status: StatusCode, body: &str, url: &str) -> Result<String, String> {
+    match status {
+        StatusCode::OK => serde_json::from_str::<Transcription>(body)
+            .map(|t| t.text)
+            .map_err(|e| format!("Unexpected transcription from the gateway: {e}")),
+        StatusCode::NOT_FOUND => Err(format!(
+            "The gateway at {url} does not transcribe - update it, or start it with TRANSCRIPTIONS_ENABLED=true"
+        )),
+        StatusCode::SERVICE_UNAVAILABLE => Err(format!(
+            "The gateway is still preparing the voice model - try again shortly ({})",
+            gateway_error(body)
+        )),
+        _ => Err(gateway_error(body)),
+    }
+}
+
+/// The message of the gateway's `{"error": ...}` body, or the body itself.
+fn gateway_error(body: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v["error"].as_str().map(str::to_owned))
+        .unwrap_or_else(|| body.trim().to_owned())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const URL: &str = "http://localhost:8080/v1/audio/transcriptions";
+
     #[test]
-    fn mock_voice_input_is_ready_and_hears_one_sentence() {
-        let status = MockStt.status();
-        assert!(status.binary && status.model && !status.downloadable);
-        assert_eq!(status.hint, "");
+    fn a_transcription_yields_its_text() {
         assert_eq!(
-            MockStt.transcribe(&[]),
-            Ok("this is a mock transcription".to_owned())
+            transcript_text(StatusCode::OK, r#"{"text":"Hello world."}"#, URL),
+            Ok("Hello world.".to_owned())
+        );
+        assert_eq!(
+            transcript_text(StatusCode::OK, r#"{"text":""}"#, URL),
+            Ok(String::new()),
+            "silence transcribes to nothing"
         );
     }
 
     #[test]
-    fn test_clean_transcript_strips_markers() {
-        assert_eq!(clean_transcript(" [BLANK_AUDIO] "), "");
-        assert_eq!(clean_transcript("(music) hello  world\n"), "hello world");
+    fn a_refusal_says_what_to_do() {
+        let missing = transcript_text(StatusCode::NOT_FOUND, "", URL).unwrap_err();
+        assert!(missing.contains(URL) && missing.contains("TRANSCRIPTIONS_ENABLED=true"));
+
+        let downloading = transcript_text(
+            StatusCode::SERVICE_UNAVAILABLE,
+            r#"{"error":"transcription assets are still downloading (42%)"}"#,
+            URL,
+        )
+        .unwrap_err();
+        assert!(downloading.contains("try again shortly") && downloading.contains("42%"));
+
         assert_eq!(
-            clean_transcript("  Create a file  named test.txt  "),
-            "Create a file named test.txt"
+            transcript_text(
+                StatusCode::BAD_REQUEST,
+                r#"{"error":"the audio could not be decoded"}"#,
+                URL
+            ),
+            Err("the audio could not be decoded".to_owned())
         );
-        assert_eq!(clean_transcript("hi (typing) there [noise]"), "hi there");
     }
 }

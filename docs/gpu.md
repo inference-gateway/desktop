@@ -7,16 +7,21 @@ The local cluster under **Settings > Compute** is k3s in a container. Its comput
 ```bash
 brew install podman
 brew tap slp/krunkit && brew install krunkit
-CONTAINERS_MACHINE_PROVIDER=libkrun podman machine init --rootful --now
 ```
 
 Then, under **Settings > Compute**:
 
-1. Under **Local cluster runtime**, choose **Podman**. When something is missing - Podman, krunkit, a machine on `libkrun`, a rootful machine - the tab says what, with the command that fixes it.
-2. Press the container button, **Provision local cluster**. The cluster's row then reads `Kubernetes on Podman with GPU`.
-3. Press **Restart CLI**.
+1. Under **Local cluster runtime**, choose **Podman**. When Podman or krunkit is missing, the tab says so, with the command that installs it.
+2. Under **Podman machine**, press **Create Podman machine**. The CPU, memory and disk sliders start at the recommended size - about 70% of this Mac's cores and memory, rounded, and a 20 GiB disk - and each marks that point with **(recommended)** in the highlight colour. Knots under each slider mark the rounded steps. It runs rootful on `libkrun`, and the first one downloads its image, which takes a few minutes. A machine on another provider has no GPU - **Replace Podman machine** deletes it and its containers once you confirm.
+3. Press the container button, **Provision local cluster**. While something is missing it stays disabled, and hovering it shows what. The cluster's row then reads `Kubernetes on Podman with GPU`, and the CLI restarts so the daemon runs the workspace.
+
+To resize the machine later, move its sliders and press **Apply and restart**. A machine smaller than recommended starts its sliders at the recommended size, so the press alone grows it. Its current size shows as a green knot marked **(current)**. It restarts with the new size, and the local cluster's computers restart with it. A disk only grows. A stopped or rootless machine gets **Apply and start**, which also makes it rootful. **Recreate Podman machine** deletes the machine and everything on it, the local cluster included, once you confirm, and creates it again at the sliders' size. Provision the cluster again afterwards.
+
+The section lists every Podman machine on this Mac, whether it runs, its provider and size, and which one the local cluster uses. The trash button beside a machine deletes it and everything on it, after a second click.
 
 The choice is saved in `~/.infer/cluster_folders.yaml`, beside the cluster's folders. A cluster that already runs on the other runtime moves only when it is recreated, which deletes its machines and everything on them. The tab asks before it does that, the same way as for changed folders. A Mac that stays on Docker keeps its cluster as it is.
+
+Podman's DNS forwarder fails every IPv6 (AAAA) lookup, and k3s's own resolver then fails the whole lookup, so the node resolves names with Go's resolver instead. A Podman cluster created without it cannot download its images or manifests and shows `lookup github.com: Try again`. The tab asks to recreate it, the same way as for changed folders.
 
 ## What a computer gets
 

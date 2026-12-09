@@ -1,7 +1,6 @@
-use crate::cli::launch::infer_env;
+use crate::cli::launch::infer_base_command;
 use crate::download::ProgressEvent;
-use crate::env::{bin_dir, home_dir, infer_bin_path};
-use crate::stt::{find_on_path, is_executable_file};
+use crate::env::{bin_dir, exe_file_name};
 use std::path::PathBuf;
 use std::process::Output;
 use tauri::ipc::Channel;
@@ -26,18 +25,41 @@ fn tools_dir() -> PathBuf {
     bin_dir().join("tools")
 }
 
-/// Installed file name for a binary. Windows needs the `.exe` to run.
-fn bin_file_name(name: &str) -> String {
-    if cfg!(windows) {
-        format!("{name}.exe")
-    } else {
-        name.to_string()
+pub(crate) fn is_executable_file(p: &std::path::Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(p)
+            .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
     }
+    #[cfg(not(unix))]
+    {
+        p.is_file()
+    }
+}
+
+/// First matching executable named `name` on PATH.
+pub(crate) fn find_on_path(name: &str) -> Option<PathBuf> {
+    for dir in std::env::split_paths(&crate::env::composed_path()) {
+        let candidate = dir.join(name);
+        if is_executable_file(&candidate) {
+            return Some(candidate);
+        }
+        #[cfg(windows)]
+        {
+            let exe = dir.join(exe_file_name(name));
+            if is_executable_file(&exe) {
+                return Some(exe);
+            }
+        }
+    }
+    None
 }
 
 /// The CLI-managed copy of a binary in ~/.infer/bin/tools, if installed.
 pub(crate) fn owned_bin(name: &str) -> Option<PathBuf> {
-    let owned = tools_dir().join(bin_file_name(name));
+    let owned = tools_dir().join(exe_file_name(name));
     is_executable_file(&owned).then_some(owned)
 }
 
@@ -64,16 +86,6 @@ pub(crate) fn ensure(names: &[&str], on_event: &Channel<ProgressEvent>) -> Resul
         return Err(cli_error(&output.stderr));
     }
     Ok(())
-}
-
-/// Whether the release publishes `name` for this platform. Assumes it does when
-/// the CLI cannot tell, so an install attempt surfaces the actual error.
-pub(crate) fn has_prebuilt(name: &str) -> bool {
-    status(&[name]).map_or(true, |statuses| {
-        statuses
-            .iter()
-            .all(|(_, state)| *state != BinaryState::Unavailable)
-    })
 }
 
 fn on_disk(name: &str) -> bool {
@@ -125,11 +137,9 @@ pub(crate) fn cli_error(stderr: &[u8]) -> String {
 }
 
 fn run_binaries(subcommand: &str, names: &[impl AsRef<std::ffi::OsStr>]) -> Result<Output, String> {
-    crate::env::command(infer_bin_path())
+    infer_base_command()
         .args(["binaries", subcommand])
         .args(names)
-        .env("HOME", home_dir())
-        .envs(infer_env())
         .output()
         .map_err(|e| format!("Failed to run infer binaries {subcommand}: {e}"))
 }
@@ -143,16 +153,18 @@ mod tests {
     fn parse_status_reads_each_state() {
         let stdout = "\
 ffmpeg       stale    /home/u/.infer/bin/tools/ffmpeg
-whisper-cli  current  /home/u/.infer/bin/tools/whisper-cli
 llama-tts    missing  /home/u/.infer/bin/tools/llama-tts
 ";
         assert_eq!(
             parse_status(stdout),
             vec![
                 ("ffmpeg".into(), BinaryState::Stale),
-                ("whisper-cli".into(), BinaryState::Current),
                 ("llama-tts".into(), BinaryState::Missing),
             ]
+        );
+        assert_eq!(
+            parse_status("ffmpeg       current  /home/u/.infer/bin/tools/ffmpeg\n"),
+            vec![("ffmpeg".into(), BinaryState::Current)]
         );
     }
 

@@ -152,13 +152,14 @@ export type UpdateInfo = {
    * Absent in cached updates from before this became a field. */
   versions?: string[];
 };
-export type SttStatus = { binary: boolean; model: boolean; downloadable: boolean; hint: string };
 export type VoiceSample = { name: string; path: string };
 export type Avatar = { name: string; images: string[] };
 export type HubModel = { id: string; downloads: number; likes: number; pipeline_tag: string };
 export type HubFile = { path: string; size: number };
 export type DownloadedModel = { id: string; path: string; files: number; bytes: number };
 export type Artifact = { name: string; size: number; modified_at: string };
+/** A file that landed on a session's computer: the name and path it got there and its size. */
+export type DeliveredFile = { name: string; path: string; size: number };
 /** An open GitHub issue of the project, as the `#` menu offers it. */
 export type Issue = { number: number; title: string; state: string };
 
@@ -219,6 +220,9 @@ export type RoomAgent = { name: string; built_in: boolean };
 /** The answer to a post: the routed post and the notices for its author, such
  * as a pinged agent outside the room. */
 export type RoomPosted = { post: RoomPost; notices: string[] | null };
+
+/** The answer to stopping a room: the members that were at work and stopped. */
+export type RoomStopped = { room: string; members: string[] };
 /** A listed chat. The CLI records how it started: the orchestrator that spawned
  * it as a subagent, the agent it runs as, the label its orchestrator gave it,
  * and the chat whose message to that agent started it. */
@@ -239,10 +243,14 @@ export type ComposerSettings = {
   triggers: Record<string, Record<string, string[]>>;
   status_bar: { enabled: boolean; indicators: Record<string, boolean> };
 };
+/** What `infer agents suggest` proposed for a new agent: description and instructions only with a role. */
+export type AgentSuggestion = { name: string; description: string; instructions: string };
 /** A Markdown agent (`<name>.md` in one of the agent dirs): frontmatter profile plus its instructions. */
 export type MarkdownAgent = {
   name: string;
   description: string;
+  /** The agent's job title, shown after its name as `jeff (tester)`, blank for none. */
+  role: string;
   emoji: string;
   model: string;
   /** The daemon workspace the agent's chats run on, blank for this computer. */
@@ -315,6 +323,25 @@ export type LocalCluster = {
   problem: string | null;
   pending: boolean;
 };
+/** How big a Podman machine is: its CPUs, and its memory and disk in GiB. */
+export type MachineSize = { cpus: number; memory_gib: number; disk_gib: number };
+/** One Podman machine on this Mac. */
+export type MachineSummary = { name: string; provider: string; running: boolean; size: MachineSize };
+/** The Podman machine the local cluster runs on: its name and provider, null while there is none, whether it runs and
+ * is rootful, its size or what a new one gets, the size recommended for it (about 70% of this Mac's cores and memory,
+ * and a 20 GiB disk) and the knots its sliders mark, the least and most they offer, and every machine on this Mac. */
+export type PodmanMachine = {
+  name: string | null;
+  provider: string | null;
+  running: boolean;
+  rootful: boolean;
+  size: MachineSize;
+  recommended: MachineSize;
+  steps: MachineSize;
+  minimum: MachineSize;
+  limits: MachineSize;
+  machines: MachineSummary[];
+};
 /** A folder of this computer the local cluster's workspaces can mount. A read-only one cannot be changed from any
  * workspace. */
 export type ClusterFolder = { name: string; path: string; read_only: boolean };
@@ -327,13 +354,12 @@ export type PromptRef = { text: string; occurrence: number };
  * content an agent copies before it changes it. */
 export type WorkspaceVolume = { name: string; claim: string; mount_path: string; read_only: boolean };
 /** Something a workspace's agents may do on its computers. A workspace has it when its environment holds every
- * entry of `env` and its user data holds `user_data`. */
+ * entry of `env`. */
 export type Capability = {
   id: string;
   label: string;
   hint: string;
   env: [string, string][];
-  user_data: string;
   /** Whether the capability needs the user's voice samples on the computer. */
   forward_voice_samples: boolean;
 };
@@ -531,6 +557,33 @@ export type StoredMetric = {
   time_unix_nano: number;
 };
 
+/** The RunPod pod the desktop deployed, as recorded in ~/.infer/gpu.yaml. `ready`
+ * turns true once its llama.cpp serves, and `created_at` is unix seconds. */
+export type ActiveGpuPod = {
+  id: string;
+  gpu_type: string;
+  model: string;
+  endpoint: string;
+  token: string;
+  created_at: number;
+  ready: boolean;
+};
+
+/** The on-demand GPU settings: minutes a pod may idle (0 never ends it) and the deployed pod. */
+export type GpuSettings = {
+  idle_timeout_minutes: number;
+  pod?: ActiveGpuPod;
+};
+
+/** One pod of the RunPod account, whoever started it, its hourly rate in USD when known. */
+export type CloudGpuPod = {
+  id: string;
+  name: string;
+  status: string;
+  gpu: string;
+  cost_per_hour: number | null;
+};
+
 export const isMacOS = navigator.platform.toUpperCase().includes("MAC");
 
 export const SCREEN_RECORD_KEEP_KEY = "screenRecordKeep";
@@ -645,8 +698,6 @@ export const api = {
   checkUpdates: () => invoke<UpdateInfo[]>("check_updates"),
   installDesktopUpdate: (onEvent: Channel<ProgressEvent>, tag: string | null = null) =>
     invoke<void>("install_desktop_update", { onEvent, tag }),
-  sttStatus: () => invoke<SttStatus>("stt_status"),
-  prepareStt: (onEvent: Channel<ProgressEvent>) => invoke<void>("prepare_stt", { onEvent }),
   transcribeAudio: (wav: number[]) => invoke<string>("transcribe_audio", { wav }),
   listVoiceSamples: () => invoke<VoiceSample[]>("list_voice_samples"),
   addVoiceSample: () => invoke<VoiceSample | null>("add_voice_sample"),
@@ -666,6 +717,11 @@ export const api = {
     invoke<void>("download_hub_model", { id, files, onLine }),
   listDownloadedModels: () => invoke<DownloadedModel[]>("list_downloaded_models"),
   deleteDownloadedModel: (id: string) => invoke<void>("delete_downloaded_model", { id }),
+  gpuSettings: () => invoke<GpuSettings>("gpu_settings"),
+  deployGpuPod: (gpuType: string, model: string) => invoke<ActiveGpuPod>("deploy_gpu_pod", { gpuType, model }),
+  terminateGpuPod: () => invoke<void>("terminate_gpu_pod"),
+  listGpuPods: () => invoke<CloudGpuPod[]>("list_gpu_pods"),
+  setGpuIdleTimeout: (minutes: number) => invoke<void>("set_gpu_idle_timeout", { minutes }),
   listTimelines: (project: string) => invoke<Timelines>("list_timelines", { project }),
   watchProject: (project: string) => invoke<void>("watch_project", { project }),
   readTimeline: (project: string, name: string) => invoke<string>("read_timeline", { project, name }),
@@ -682,6 +738,7 @@ export const api = {
   addProjectVideo: (project: string) => invoke<string | null>("add_project_video", { project }),
   importProjectFile: (project: string, path: string) => invoke<string>("import_project_file", { project, path }),
   prepareContentTools: (onEvent: Channel<ProgressEvent>) => invoke<void>("prepare_content_tools", { onEvent }),
+  gyroflowPath: () => invoke<string | null>("gyroflow_path"),
   exportBegin: (project: string, name: string, timeline: string) =>
     invoke<ExportPlan>("export_begin", { project, name, timeline }),
   exportFrame: (frame: ArrayBuffer) => invoke<void>("export_frame", frame),
@@ -719,6 +776,7 @@ export const api = {
   getComposer: () => invoke<ComposerSettings>("get_composer"),
   listRooms: () => invoke<Room[]>("list_rooms"),
   postRoom: (room: string, text: string) => invoke<RoomPosted>("post_room", { room, text }),
+  stopRoom: (room: string, member: string | null) => invoke<RoomStopped>("stop_room", { room, member }),
   followRoom: (room: string, onEvent: Channel<RoomFrame>) => invoke<RoomSnapshot>("follow_room", { room, onEvent }),
   leaveRoom: (room: string) => invoke<void>("leave_room", { room }),
   readRoomsSettings: () => invoke<RoomsSettings>("read_rooms_settings"),
@@ -726,6 +784,8 @@ export const api = {
   deleteRoom: (name: string) => invoke<void>("delete_room", { name }),
   saveRoomRouter: (router: RouterSettings) => invoke<void>("save_room_router", { router }),
   listRoomAgents: () => invoke<RoomAgent[]>("list_room_agents"),
+  createAgentFromRole: (agent: MarkdownAgent) => invoke<MarkdownAgent>("create_agent_from_role", { agent }),
+  suggestAgent: (role: string, name: string) => invoke<AgentSuggestion>("suggest_agent", { role, name }),
   listHistory: (project: string | null) => invoke<string[]>("list_history", { project }),
   listShortcuts: () => invoke<Shortcut[]>("list_shortcuts"),
   mcpStatus: () => invoke<McpStatus>("mcp_status"),
@@ -765,11 +825,18 @@ export const api = {
   detectClusters: () => invoke<string[]>("detect_clusters"),
   localClusterStatus: () => invoke<LocalCluster>("local_cluster_status"),
   saveLocalClusterRuntime: (runtime: ClusterRuntime) => invoke<void>("save_local_cluster_runtime", { runtime }),
+  /** The Podman machine the local cluster runs on. Fails while Podman or krunkit is missing. */
+  podmanMachine: () => invoke<PodmanMachine>("podman_machine"),
+  /** Gives the local cluster a rootful libkrun machine of `size` that runs: creates one, or resizes and restarts it.
+   * `recreate` deletes the machine and its containers first, the only way to replace one on another provider. */
+  sizePodmanMachine: (size: MachineSize, recreate: boolean) => invoke<void>("size_podman_machine", { size, recreate }),
+  /** Deletes a Podman machine and every container on it. */
+  deletePodmanMachine: (name: string) => invoke<void>("delete_podman_machine", { name }),
   /** What the computer of each chat on a Kubernetes workspace was given, by chat, read from the running pod. */
   computerResources: () => invoke<Record<string, ComputerResources>>("computer_resources"),
-  /** Provisions a k3s cluster on the chosen runtime, registers it with an Ubuntu desktop workspace and answers the workspace's
-   * name. One that runs with other folders or on another runtime than saved is replaced only when `recreate` is
-   * set. */
+  /** Provisions a k3s cluster on the chosen runtime, registers it with a Debian desktop workspace and answers the workspace's
+   * name. One that runs with other folders, without its resolver or on another runtime than saved is replaced
+   * only when `recreate` is set. */
   provisionLocalCluster: (onStage: (stage: string) => void, recreate = false) => {
     const stages = new Channel<string>();
     stages.onmessage = onStage;
@@ -803,6 +870,8 @@ export const api = {
     invoke<string>("save_artifact", { sessionId, project, name }),
   readArtifact: (sessionId: string, project: string | undefined, name: string) =>
     invoke<ArrayBuffer>("read_artifact", { sessionId, project, name }),
+  sendFileToComputer: (sessionId: string, project: string | undefined, path: string) =>
+    invoke<DeliveredFile>("send_file_to_computer", { sessionId, project, path }),
   cleanMachines: (sessions: { id: string; project?: string }[]) => invoke<number>("clean_machines", { sessions }),
   deleteMachine: (session: { id: string; project?: string }) => invoke<boolean>("delete_machine", { session }),
   screenFrame: (sessionId: string, project?: string, have?: string) =>

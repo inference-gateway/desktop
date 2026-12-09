@@ -15,12 +15,12 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }
 tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "=2.5.5"
-notify = "8.2.0"
+notify = "9.0.0"
 tauri-plugin-notification = "2"
 tauri-plugin-global-shortcut = "2"
 base64 = "0.23"
 dirs = "7"
-ureq = { version = "3", features = ["json"] }
+ureq = { version = "3", features = ["json", "multipart"] }
 sha2 = "0.11"
 hex = "0.4"
 serde = { version = "1", features = ["derive"] }
@@ -46,7 +46,7 @@ gtk = "0.18"
 x11rb = { version = "0.14.0", features = ["record"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "0.61.2", features = [
+windows-sys = { version = "0.101.0", features = [
     "Win32_Foundation",
     "Win32_System_LibraryLoader",
     "Win32_System_Threading",

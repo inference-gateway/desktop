@@ -55,9 +55,9 @@ function FolderRow({
   );
 }
 
-/** The folders of this computer the local cluster shares with its workspaces. They and the cluster's runtime reach the
- * cluster only when it is created, so while a change is `pending` this asks for the cluster to be recreated, which
- * `onRecreate` does. */
+/** The folders of this computer the local cluster shares with its workspaces. They, the cluster's runtime and its
+ * resolver reach the cluster only when it is created, so while a change is `pending` this asks for the cluster to be
+ * recreated, which `onRecreate` does. */
 export function ClusterFolders({
   busy,
   pending,
@@ -142,9 +142,9 @@ export function ClusterFolders({
           className="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-[0.8rem]"
         >
           <span>
-            The local cluster runs with other folders than these, or on another runtime than the one chosen. Both reach
-            a cluster only as it is created, so recreating it is what applies them. That deletes the cluster's machines
-            and everything on them.
+            The local cluster runs with other folders than these, on another runtime than the one chosen, or without the
+            name lookups Podman needs. Each reaches a cluster only as it is created, so recreating it is what applies
+            them. That deletes the cluster's machines and everything on them.
           </span>
           <div className="flex gap-2">
             {confirming ? (

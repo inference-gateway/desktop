@@ -76,14 +76,18 @@ pub(crate) fn infer_env() -> Vec<(String, String)> {
     env
 }
 
-/// An `infer` command with the desktop's environment, run from `dir`.
-pub(crate) fn infer_command(dir: &std::path::Path) -> std::process::Command {
+/// An `infer` command with the desktop's environment, run from the app's own
+/// working directory.
+pub(crate) fn infer_base_command() -> Command {
     let mut command = crate::env::command(infer_bin_path());
+    command.env("HOME", home_dir()).envs(infer_env());
     command
-        .env("HOME", home_dir().to_str().unwrap_or(""))
-        .envs(infer_env())
-        .env("PWD", dir)
-        .current_dir(dir);
+}
+
+/// An `infer` command with the desktop's environment, run from `dir`.
+pub(crate) fn infer_command(dir: &Path) -> Command {
+    let mut command = infer_base_command();
+    command.env("PWD", dir).current_dir(dir);
     command
 }
 

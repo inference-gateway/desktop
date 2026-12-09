@@ -117,13 +117,10 @@ pub(crate) fn read_runtime() -> Runtime {
 }
 
 fn merge_runtime(yaml: Option<&str>, runtime: Runtime) -> Result<String, String> {
-    let mut document = crate::cli::config::config_mapping(yaml);
-    let root = document
-        .as_mapping_mut()
-        .ok_or("yaml root is not a mapping")?;
+    let mut root = crate::cli::config::config_mapping(yaml);
     let runtime = serde_norway::to_value(runtime).map_err(|e| e.to_string())?;
     root.insert(RUNTIME_KEY.into(), runtime);
-    serde_norway::to_string(&document).map_err(|e| e.to_string())
+    crate::cli::config::yaml_text(&root)
 }
 
 /// Saves the runtime the local cluster is provisioned on, beside its folders.
@@ -196,12 +193,10 @@ fn folders_problem(folders: &[ClusterFolder], is_dir: impl Fn(&Path) -> bool) ->
 }
 
 fn merge_folders(yaml: Option<&str>, folders: &[ClusterFolder]) -> Result<String, String> {
-    let mut document = crate::cli::config::config_mapping(yaml);
-    let root = document
-        .as_mapping_mut()
-        .ok_or("yaml root is not a mapping")?;
-    *named_entries(root, FOLDERS_KEY, FOLDERS_FILE)? = folders.iter().map(folder_entry).collect();
-    serde_norway::to_string(&document).map_err(|e| e.to_string())
+    let mut root = crate::cli::config::config_mapping(yaml);
+    *named_entries(&mut root, FOLDERS_KEY, FOLDERS_FILE)? =
+        folders.iter().map(folder_entry).collect();
+    crate::cli::config::yaml_text(&root)
 }
 
 /// What `docker run` mounts so the node holds every folder both ways, sorted

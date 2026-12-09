@@ -2,6 +2,7 @@ pub(crate) const AGENT_EVENT: &str = "agent-event";
 pub(crate) const BROWSER_BRIDGE: &str = "browser-bridge";
 pub(crate) const COMPOSER_CHANGED: &str = "composer-changed";
 pub(crate) const GIT_CHANGED: &str = "git-changed";
+pub(crate) const GPU_POD_CHANGED: &str = "gpu-pod-changed";
 pub(crate) const PROJECT_CHANGED: &str = "project-changed";
 
 /// The agent event kinds the monitor bar and the overlay act on. Only these
@@ -88,6 +89,7 @@ mod tests {
             BROWSER_BRIDGE,
             COMPOSER_CHANGED,
             GIT_CHANGED,
+            GPU_POD_CHANGED,
             PROJECT_CHANGED,
         ]
         .map(str::to_owned)

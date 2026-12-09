@@ -1,0 +1,32 @@
+name: colour grade - a clip's grade merges over the timeline's and the scope toggle shows each
+content_project: e2e-grade
+narration:
+  - "Open a fresh chat."
+  - "Pick the content project - its workspace is the timeline editor."
+  - "Ask for a grade. The agent writes a timeline with a root grade and one clip override."
+  - "The Write pauses for approval - approving is the precondition for the file landing."
+  - "Approve it."
+  - "The clip lands on the video lane - no demo.mov is seeded, so it reads as missing."
+  - "Select it. The grade controls under the preview edit the clip under the playhead."
+  - "Brightness reads the clip's own 115%."
+  - "Contrast reads the clip's 125%, which overrides the timeline's."
+  - "Saturation reads the 85% the clip inherits from the timeline."
+  - "The timeline's LUT is not in the media pool, so it is flagged missing."
+  - "Switch the scope to the whole timeline."
+  - "Contrast now reads the timeline's own 105%. Export draws through the same renderer, and the unit tests cover the filter it builds, since no video or ffmpeg is seeded here."
+  - "The agent confirms."
+steps:
+  - new_chat
+  - click: { button: "Select project e2e-grade" }
+  - send: "grade this recording"
+  - wait_for: { button: "Approve", timeout: 30 }
+  - click: { button: "Approve" }
+  - wait_for: { button: "demo.mov (missing)", timeout: 20 }
+  - click: { button: "demo.mov (missing)" }
+  - wait_for: { text: "115%", timeout: 10 }
+  - wait_for: { text: "125%", timeout: 10 }
+  - wait_for: { text: "85%", timeout: 10 }
+  - wait_for: { text: "teal-orange.cube is missing from the media pool", timeout: 10 }
+  - click: { button: "Grade the whole timeline" }
+  - wait_for: { text: "105%", timeout: 10 }
+  - wait_for: { text: "Grade applied.", timeout: 15 }

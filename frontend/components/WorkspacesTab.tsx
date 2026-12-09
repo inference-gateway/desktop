@@ -468,7 +468,7 @@ function WorkspaceForm({
           rows={6}
           value={draft.user_data}
           onChange={set("user_data")}
-          placeholder={"#!/bin/sh\napt-get update\napt-get install -y --no-install-recommends firefox-esr"}
+          placeholder={"#!/bin/sh\napt-get update\napt-get install -y --no-install-recommends gimp"}
           spellCheck={false}
           className={`${AREA_CLASS} font-mono`}
         />

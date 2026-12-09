@@ -70,6 +70,23 @@ pub(crate) fn binding() -> Result<Binding, String> {
     binding_in(&home_dir())
 }
 
+/// The most a client may send onto a session's computer in one file, in
+/// bytes: `max_download_mb` of `daemon.yaml`, 10 MB unless it says otherwise.
+pub(crate) fn download_limit() -> u64 {
+    download_limit_in(&home_dir())
+}
+
+const DEFAULT_DOWNLOAD_MB: u64 = 10;
+
+fn download_limit_in(home: &Path) -> u64 {
+    read_yaml(&infer_dir_in(home).join(DAEMON_FILE))
+        .and_then(|v| v.get("max_download_mb")?.as_u64())
+        .filter(|mb| *mb > 0)
+        .unwrap_or(DEFAULT_DOWNLOAD_MB)
+        * 1024
+        * 1024
+}
+
 fn binding_in(home: &Path) -> Result<Binding, String> {
     let daemon_path = infer_dir_in(home).join(DAEMON_FILE);
     let daemon = read_yaml(&daemon_path).and_then(|v| v.get("binding").cloned());
@@ -89,10 +106,9 @@ fn binding_in(home: &Path) -> Result<Binding, String> {
 }
 
 fn merge_binding(existing: Option<&str>, port: u16, token: &str) -> Result<String, String> {
-    let mut yaml = crate::cli::config::config_mapping(existing);
-    let map = yaml.as_mapping_mut().ok_or("yaml root is not a mapping")?;
+    let mut map = crate::cli::config::config_mapping(existing);
     crate::cli::config::set_section(
-        map,
+        &mut map,
         "binding",
         vec![
             ("enabled", true.into()),
@@ -100,7 +116,7 @@ fn merge_binding(existing: Option<&str>, port: u16, token: &str) -> Result<Strin
             ("token", token.into()),
         ],
     );
-    serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+    crate::cli::config::yaml_text(&map)
 }
 
 /// One request to the daemon and its parsed answer. In mock mode the requests
@@ -247,8 +263,7 @@ pub(crate) fn read_settings() -> Settings {
 /// Flip `enabled`, and on enable also force `backend: extension` and seed a
 /// token if none is set. Every other key the CLI owns is preserved.
 fn merge_enabled(existing: Option<&str>, enabled: bool, seed: &str) -> Result<String, String> {
-    let mut yaml = crate::cli::config::config_mapping(existing);
-    let map = yaml.as_mapping_mut().ok_or("yaml root is not a mapping")?;
+    let mut map = crate::cli::config::config_mapping(existing);
     map.insert("enabled".into(), enabled.into());
     if enabled {
         map.insert("backend".into(), "extension".into());
@@ -258,10 +273,10 @@ fn merge_enabled(existing: Option<&str>, enabled: bool, seed: &str) -> Result<St
             .and_then(serde_norway::Value::as_str)
             .is_some_and(|t| !t.is_empty());
         if !has_token {
-            crate::cli::config::set_section(map, "extension", vec![("token", seed.into())]);
+            crate::cli::config::set_section(&mut map, "extension", vec![("token", seed.into())]);
         }
     }
-    serde_norway::to_string(&yaml).map_err(|e| e.to_string())
+    crate::cli::config::yaml_text(&map)
 }
 
 fn write_enabled(path: &Path, enabled: bool) -> Result<(), String> {
@@ -314,6 +329,20 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 mod tests {
     use super::*;
     use crate::test_support::TempDir;
+
+    #[test]
+    fn download_limit_reads_daemon_yaml_and_defaults_to_ten_megabytes() {
+        let home = TempDir::new("daemon-download-limit");
+        let infer = infer_dir_in(&home);
+        std::fs::create_dir_all(&infer).unwrap();
+        assert_eq!(download_limit_in(&home), 10 * 1024 * 1024);
+
+        std::fs::write(infer.join(DAEMON_FILE), "max_download_mb: 25\n").unwrap();
+        assert_eq!(download_limit_in(&home), 25 * 1024 * 1024);
+
+        std::fs::write(infer.join(DAEMON_FILE), "max_download_mb: 0\n").unwrap();
+        assert_eq!(download_limit_in(&home), 10 * 1024 * 1024);
+    }
 
     #[test]
     fn binding_prefers_daemon_yaml_then_browser_use_then_seeds() {

@@ -114,8 +114,6 @@ impl AppDriver {
                 cmd.arg("--env")
                     .arg("DESKTOP_MOCK=true")
                     .arg("--env")
-                    .arg("INFER_COMPUTER_USE_ENABLED=true")
-                    .arg("--env")
                     .arg("INFER_CHAT_SUGGESTIONS_ENABLED=true")
                     .arg("--env")
                     .arg(format!(
@@ -140,9 +138,7 @@ impl AppDriver {
                 .stderr(Stdio::from(log));
             if mock {
                 cmd.env("DESKTOP_MOCK", "true")
-                    .env("INFER_COMPUTER_USE_ENABLED", "true")
                     .env("INFER_CHAT_SUGGESTIONS_ENABLED", "true")
-                    .env("INFER_COMPUTER_USE_RECORDING_ENABLED", "true")
                     .env("INFER_GATEWAY_MOCK_SCENARIOS", scenarios)
                     .env("HOME", &home);
             }
@@ -236,17 +232,19 @@ impl AppDriver {
         Ok(value.as_str().unwrap_or_default().to_string())
     }
 
-    /// Sidebar prompt inputs (e.g. "New project") auto-focus when revealed but
-    /// aren't reliably reachable by AX path across macOS versions (unlike the
-    /// composer text area). Type into the focused element via keystroke, then
-    /// commit with Return. The caller verifies the result with a `wait_for`.
+    /// Writes `text` into the focused field, then commits with Return. A text
+    /// field is set through AX, since System Events drops characters from a
+    /// long keystroke. Anything else, such as the composer, whose menus follow
+    /// the keystrokes, is typed. The caller verifies the result with a `wait_for`.
     pub fn type_text(&self, text: &str) -> Result<()> {
         std::thread::sleep(INPUT_FOCUS_SETTLE);
-        let script = format!(
-            "tell application \"System Events\"\nkeystroke \"{msg}\"\nend tell",
-            msg = escape(text),
-        );
-        osascript(&script).map_err(|e| anyhow!("typing {text:?}: {}", e))?;
+        if self.ax.ask("focused_set", json!({ "text": text })).is_err() {
+            let script = format!(
+                "tell application \"System Events\"\nkeystroke \"{msg}\"\nend tell",
+                msg = escape(text),
+            );
+            osascript(&script).map_err(|e| anyhow!("typing {text:?}: {}", e))?;
+        }
         osascript("tell application \"System Events\"\nkey code 36\nend tell")
             .map(|_| ())
             .map_err(|e| anyhow!("committing {text:?}: {}", e))
@@ -358,12 +356,13 @@ impl AppDriver {
 
     /// Send a single keystroke to the composer - a named key by AX key code,
     /// or any single ASCII character. Used by e2e tests that need to exercise
-    /// keyboard shortcuts (ArrowUp/Down, Tab, Escape, letter keys).
+    /// keyboard shortcuts (ArrowUp/Down/Right, Tab, Escape, letter keys).
     pub fn keypress(&self, key: &str) -> Result<()> {
         let stroke = match key {
             "up" => "keystroke (key code 126)".to_string(),
             "down" => "keystroke (key code 125)".to_string(),
             "tab" => "keystroke (key code 48)".to_string(),
+            "right" => "keystroke (key code 124)".to_string(),
             "escape" => "keystroke (key code 53)".to_string(),
             k if k.chars().count() == 1 => format!("keystroke \"{}\"", escape(k)),
             _ => bail!("unsupported keypress key: {key:?}"),

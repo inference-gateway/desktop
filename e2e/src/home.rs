@@ -29,6 +29,7 @@ pub fn prepare(home: &Path, repo_root: &Path, seeds: Seeds, infer: Option<&Path>
     let _ = std::fs::remove_dir_all(home);
     std::fs::create_dir_all(home)?;
     seed_daemon_binding(home)?;
+    seed_computer_use(home)?;
     if let Some(name) = seeds.content_project {
         seed_content_project(home, name, repo_root)?;
     }
@@ -72,6 +73,21 @@ fn seed_daemon_binding(home: &Path) -> Result<()> {
     std::fs::write(
         infer.join("daemon.yaml"),
         daemon_binding_yaml(port, &format!("e2e{nanos:x}")),
+    )?;
+    Ok(())
+}
+
+/// The computer-use config of a mock run: the Computer and Record tools are
+/// on, as the app's own setting would make them, and the screen is not
+/// streamed. Streaming would capture this machine's screen from every worker
+/// the tests start, which on macOS asks for Screen Recording once per process.
+const COMPUTER_USE_YAML: &str =
+    "enabled: true\nscreenshot:\n  streaming_enabled: false\nrecording:\n  enabled: true\n";
+
+fn seed_computer_use(home: &Path) -> Result<()> {
+    std::fs::write(
+        home.join(".infer").join("computer_use.yaml"),
+        COMPUTER_USE_YAML,
     )?;
     Ok(())
 }

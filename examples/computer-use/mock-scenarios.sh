@@ -1,3 +1,6 @@
+#!/bin/sh
+set -eu
+
 install -d /opt/agent-computer
 cat >/opt/agent-computer/scenarios.yaml <<'SCENARIOS'
 fallback:
@@ -9,7 +12,7 @@ scenarios:
       - tool_calls:
           - name: Bash
             args:
-              command: firefox-esr about:blank
+              command: chromium about:blank
               detached: true
       - tool_calls:
           - name: Computer
@@ -41,7 +44,7 @@ scenarios:
       - tool_calls:
           - name: Bash
             args:
-              command: firefox-esr about:blank
+              command: chromium about:blank
               detached: true
       - tool_calls:
           - name: Computer
@@ -73,7 +76,7 @@ scenarios:
       - tool_calls:
           - name: Bash
             args:
-              command: firefox-esr about:blank
+              command: chromium about:blank
               detached: true
       - tool_calls:
           - name: Computer

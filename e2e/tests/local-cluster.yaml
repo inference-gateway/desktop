@@ -10,7 +10,7 @@ narration:
   - "It says which runtime it runs on, and that it has the GPU."
   - "compute.yaml holds the cluster on the local cluster's context."
   - "The ubuntu-desktop workspace in daemon.yaml runs on it."
-  - "Settings asks for a CLI restart so the daemon loads them."
+  - "The CLI restarts on its own, so the daemon runs the workspace."
 steps:
   - click: { button: "Settings" }
   - click: { button: "Compute" }
@@ -22,4 +22,4 @@ steps:
   - wait_for: { text: "Kubernetes on Podman with GPU", timeout: 10 }
   - wait_for: { file: "e2e/artifacts/home/.infer/compute.yaml", contains: "context: infer-k3s", timeout: 10 }
   - wait_for: { file: "e2e/artifacts/home/.infer/daemon.yaml", contains: "compute: infer-k3s", timeout: 10 }
-  - wait_for: { button: "Restart CLI now", timeout: 5 }
+  - wait_for: { text: "the CLI restarted so the daemon runs it", timeout: 60 }

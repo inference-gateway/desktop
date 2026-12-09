@@ -1,6 +1,7 @@
 use crate::agent::a2a::{A2aAgent, add_a2a_agent, list_a2a_agents, set_a2a_agent_model};
 use crate::cli::config::{DesktopConfig, merge_config, merge_default_model};
 use crate::env::{home_dir, infer_dir_in};
+use crate::error::blocking_string;
 use base64::Engine as _;
 use serde_json::json;
 use std::collections::{BTreeMap, HashSet};
@@ -279,7 +280,7 @@ fn read_desktop_data_in(home: &Path) -> DesktopData {
 }
 
 fn write_desktop_data(data: &DesktopData, home: &Path) -> Result<(), String> {
-    let text = serde_norway::to_string(data).map_err(|e| e.to_string())?;
+    let text = crate::cli::config::yaml_text(data)?;
     crate::cli::config::update_file(&infer_dir_in(home).join("desktop.yaml"), |_| Ok(text))
 }
 
@@ -736,9 +737,7 @@ pub(crate) async fn import_desktop_github(
     token: Option<String>,
 ) -> Result<ImportReport, String> {
     crate::scheduler::ensure_valid_repo(&repo)?;
-    let text = tokio::task::spawn_blocking(move || github_fetch(&repo, token.as_deref()))
-        .await
-        .map_err(|e| e.to_string())??;
+    let text = blocking_string(move || github_fetch(&repo, token.as_deref())).await?;
     apply_export(&parse_export(&text)?).await
 }
 
