@@ -12,9 +12,11 @@ import { AgentAvatar } from "./AgentAvatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 
 /** The CLI's cap on a role, a job title that fits in brackets after the name. */
 const ROLE_MAX_LENGTH = 40;
+const MAIL_TOOL = "SendEmail";
 
 const EMPTY: MarkdownAgent = {
   name: "",
@@ -480,11 +482,14 @@ export function AgentEditor() {
 
         <fieldset className="flex flex-col gap-1">
           <legend className="mb-1 text-[0.8rem] text-muted-foreground">Tools</legend>
-          <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-            {[...new Set([...tools, ...draft.disallowed_tools])].map((name) => (
-              <label key={name} className="flex items-center gap-2 text-[0.82rem]">
-                <input
-                  type="checkbox"
+          <div className="grid grid-cols-2 gap-x-8">
+            {[...new Set([...tools, MAIL_TOOL, ...draft.disallowed_tools])].sort().map((name) => (
+              <label
+                key={name}
+                className="flex items-center justify-between gap-3 border-b border-border/40 py-1.5 text-[0.82rem]"
+              >
+                {tools.includes(name) || name === MAIL_TOOL ? name : `${name} (unknown)`}
+                <Switch
                   id={`agent-tool-${name}`}
                   aria-label={`Tool ${name}`}
                   checked={!draft.disallowed_tools.includes(name)}
@@ -496,14 +501,12 @@ export function AgentEditor() {
                         : [...draft.disallowed_tools, name],
                     )
                   }
-                  className="h-4 w-4 accent-primary"
                 />
-                {tools.includes(name) ? name : `${name} (unknown)`}
               </label>
             ))}
           </div>
           <span className="text-[0.72rem] text-muted-foreground/70">
-            Every tool is on. Untick one to keep it from this agent (disallowedTools in the frontmatter).
+            Every tool is on. Switch one off to keep it from this agent (disallowedTools in the frontmatter).
           </span>
         </fieldset>
 
