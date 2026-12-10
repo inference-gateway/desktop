@@ -14,7 +14,7 @@ pub(crate) struct Capability {
 
 /// A workspace's computer is a pod of its own, not the user's machine, so what
 /// it is given runs without asking.
-pub(crate) const CAPABILITIES: [Capability; 3] = [
+pub(crate) const CAPABILITIES: [Capability; 4] = [
     Capability {
         id: "computer-use",
         label: "Computer use",
@@ -48,6 +48,18 @@ pub(crate) const CAPABILITIES: [Capability; 3] = [
             ("INFER_TEXT_TO_SPEECH_REQUIRE_APPROVAL", "false"),
         ],
         forward_voice_samples: true,
+    },
+    Capability {
+        id: "media-generation",
+        label: "Media generation",
+        hint: "The agent makes sound effects, music and video clips with TextToSFX, TextToMusic, VideoToSFX and TextToVideo through the workspace's gateway, which needs a provider key for them, such as ELEVENLABS_API_KEY.",
+        env: &[
+            ("INFER_TEXT_TO_SFX_ENABLED", "true"),
+            ("INFER_TEXT_TO_MUSIC_ENABLED", "true"),
+            ("INFER_VIDEO_TO_SFX_ENABLED", "true"),
+            ("INFER_TEXT_TO_VIDEO_ENABLED", "true"),
+        ],
+        forward_voice_samples: false,
     },
 ];
 
