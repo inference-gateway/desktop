@@ -1,6 +1,6 @@
 use crate::cli::daemon::{Binding, ask};
 use crate::cli::events::BackgroundJob;
-use crate::cli::thread::{exchange, uuid};
+use crate::cli::thread::{PANEL, uuid};
 use crate::env::mock_mode;
 use crate::error::Error;
 use serde_json::{Value, json};
@@ -402,20 +402,21 @@ pub(crate) fn teleport(
     }
     ensure_commit(project_dir)?;
     let request = teleport_frame(session_id, &project_dir.to_string_lossy(), target, &uuid());
-    exchange(
-        binding,
-        request,
-        TELEPORT_TIMEOUT,
-        |frame| match parse_stage(frame)? {
-            Stage::Progress(stage) => {
-                on_stage(&stage);
-                None
-            }
-            Stage::Ready => Some(Ok(())),
-            Stage::Failed(message) => Some(Err(message)),
-        },
-    )?
-    .map_err(|message| format!("teleport to {target} failed: {message}"))
+    PANEL
+        .exchange(
+            binding,
+            request,
+            TELEPORT_TIMEOUT,
+            |frame| match parse_stage(frame)? {
+                Stage::Progress(stage) => {
+                    on_stage(&stage);
+                    None
+                }
+                Stage::Ready => Some(Ok(())),
+                Stage::Failed(message) => Some(Err(message)),
+            },
+        )?
+        .map_err(|message| format!("teleport to {target} failed: {message}"))
 }
 
 /// The daemon's workspaces. A daemon that cannot answer, such as a CLI from

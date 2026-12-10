@@ -134,7 +134,7 @@ pub(crate) fn ask<T>(
         return parse(&answer)
             .ok_or_else(|| format!("no parser took the mock answer to {}", request["type"]));
     }
-    crate::cli::thread::exchange(&binding()?, request, timeout, parse)
+    crate::cli::thread::PANEL.exchange(&binding()?, request, timeout, parse)
 }
 
 pub(crate) fn reachable(port: u16) -> bool {
