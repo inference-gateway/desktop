@@ -399,33 +399,106 @@ fn dial(binding: &Binding) -> Result<WebSocket<TcpStream>, String> {
     Ok(ws)
 }
 
-/// One request on a connection of its own: sends `request` and feeds every
-/// answer to `on_frame` until it yields a value. A `RUN_ERROR`, a closed
-/// connection or `timeout` passing without that value is an error.
-pub(crate) fn exchange<T>(
-    binding: &Binding,
-    request: serde_json::Value,
+/// The connection panel requests share: one dialed connection, kept for the
+/// next request once a request got its answer, so a screen poll every two
+/// seconds does not dial and hang up each time. Requests that overlap dial
+/// their own, and the first to finish keeps its connection.
+pub(crate) struct PanelConnection(Mutex<Option<(Binding, WebSocket<TcpStream>)>>);
+
+pub(crate) static PANEL: PanelConnection = PanelConnection::new();
+
+/// Why a request got no answer: the connection failed, which a kept one does
+/// once the daemon restarted, or the daemon answered with a refusal or let
+/// the time pass.
+enum Unanswered {
+    Lost(String),
+    Final(String),
+}
+
+impl PanelConnection {
+    pub(crate) const fn new() -> Self {
+        Self(Mutex::new(None))
+    }
+
+    /// Sends `request` and feeds every answer to `on_frame` until it yields a
+    /// value. A `RUN_ERROR` or `timeout` passing without that value is an
+    /// error. A kept connection the daemon dropped is dialed again once.
+    pub(crate) fn exchange<T>(
+        &self,
+        binding: &Binding,
+        request: serde_json::Value,
+        timeout: Duration,
+        mut on_frame: impl FnMut(&serde_json::Value) -> Option<T>,
+    ) -> Result<T, String> {
+        if let Some(mut kept) = self.take(binding) {
+            match ask_on(&mut kept, &request, timeout, &mut on_frame) {
+                Ok(value) => {
+                    self.keep(binding, kept);
+                    return Ok(value);
+                }
+                Err(Unanswered::Final(message)) => return Err(message),
+                Err(Unanswered::Lost(_)) => {}
+            }
+        }
+        let mut ws = dial(binding)?;
+        match ask_on(&mut ws, &request, timeout, &mut on_frame) {
+            Ok(value) => {
+                self.keep(binding, ws);
+                Ok(value)
+            }
+            Err(Unanswered::Lost(message)) | Err(Unanswered::Final(message)) => {
+                let _ = ws.close(None);
+                Err(message)
+            }
+        }
+    }
+
+    fn take(&self, binding: &Binding) -> Option<WebSocket<TcpStream>> {
+        let mut kept = lock(&self.0).take()?;
+        if kept.0 == *binding {
+            return Some(kept.1);
+        }
+        let _ = kept.1.close(None);
+        None
+    }
+
+    fn keep(&self, binding: &Binding, mut ws: WebSocket<TcpStream>) {
+        let mut slot = lock(&self.0);
+        if slot.is_some() {
+            let _ = ws.close(None);
+            return;
+        }
+        *slot = Some((binding.clone(), ws));
+    }
+}
+
+fn ask_on<T>(
+    ws: &mut WebSocket<TcpStream>,
+    request: &serde_json::Value,
     timeout: Duration,
-    mut on_frame: impl FnMut(&serde_json::Value) -> Option<T>,
-) -> Result<T, String> {
-    let mut ws = dial(binding)?;
+    on_frame: &mut impl FnMut(&serde_json::Value) -> Option<T>,
+) -> Result<T, Unanswered> {
     ws.send(Message::text(request.to_string()))
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| Unanswered::Lost(e.to_string()))?;
     let deadline = Instant::now() + timeout;
-    let answer = loop {
-        let frame: serde_json::Value = match read_text(&mut ws, deadline) {
-            Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
-            Err(e) => break Err(e),
-        };
+    loop {
+        let text = read_text(ws, deadline).map_err(|e| {
+            if Instant::now() >= deadline {
+                Unanswered::Final(e)
+            } else {
+                Unanswered::Lost(e)
+            }
+        })?;
+        let frame: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
         if frame["type"] == "RUN_ERROR" {
-            break Err(frame["message"].as_str().unwrap_or("").to_string());
+            return Err(Unanswered::Final(
+                frame["message"].as_str().unwrap_or("").to_string(),
+            ));
         }
         if let Some(value) = on_frame(&frame) {
-            break Ok(value);
+            return Ok(value);
         }
-    };
-    let _ = ws.close(None);
-    answer
+    }
 }
 
 /// A request whose answer opens a stream on the same connection: sends
@@ -964,24 +1037,78 @@ mod tests {
             port,
             token: "tok".into(),
         };
+        let panel = PanelConnection::new();
         let mut stages = Vec::new();
-        let last = exchange(
-            &binding,
-            serde_json::json!({"type": "teleport_session", "id": "s1"}),
-            Duration::from_secs(5),
-            |frame| {
-                let stage = frame["stage"].as_str()?.to_string();
-                stages.push(stage.clone());
-                (stage == "ready").then_some(stage)
-            },
-        )
-        .unwrap();
+        let last = panel
+            .exchange(
+                &binding,
+                serde_json::json!({"type": "teleport_session", "id": "s1"}),
+                Duration::from_secs(5),
+                |frame| {
+                    let stage = frame["stage"].as_str()?.to_string();
+                    stages.push(stage.clone());
+                    (stage == "ready").then_some(stage)
+                },
+            )
+            .unwrap();
         assert_eq!(last, "ready");
         assert_eq!(stages, ["provisioning", "ready"]);
-        wait_for(&received, 3);
         let request: serde_json::Value =
             serde_json::from_str(&received.lock().unwrap()[1]).unwrap();
         assert_eq!(request["type"], "teleport_session");
+
+        let again = panel.exchange(
+            &binding,
+            serde_json::json!({"type": "read_frame", "id": "s1"}),
+            Duration::from_millis(300),
+            |_| Some(()),
+        );
+        assert!(
+            again.is_err(),
+            "the fake daemon serves one client and sends nothing more, so a reused connection only times out"
+        );
+        wait_for(&received, 3);
+        let frames = received.lock().unwrap();
+        assert_eq!(
+            frames.len(),
+            3,
+            "the second request rode the kept connection: {frames:?}"
+        );
+        assert!(frames[2].contains("read_frame"));
+    }
+
+    #[test]
+    fn exchange_dials_again_when_the_kept_connection_was_dropped() {
+        let (port, _) = fake_daemon(
+            r#"{"type":"browser_hello_ack"}"#,
+            vec![r#"{"type":"frame"}"#, HANG_UP],
+        );
+        let binding = Binding {
+            port,
+            token: "tok".into(),
+        };
+        let panel = PanelConnection::new();
+        let frame = |frame: &serde_json::Value| (frame["type"] == "frame").then_some(());
+        panel
+            .exchange(
+                &binding,
+                serde_json::json!({"type": "read_frame"}),
+                Duration::from_secs(5),
+                frame,
+            )
+            .unwrap();
+        let err = panel
+            .exchange(
+                &binding,
+                serde_json::json!({"type": "read_frame"}),
+                Duration::from_secs(5),
+                frame,
+            )
+            .unwrap_err();
+        assert!(
+            err.contains("not listening") || err.contains("refused"),
+            "a fresh dial was attempted: {err}"
+        );
     }
 
     #[test]
@@ -991,7 +1118,7 @@ mod tests {
             token: "tok".into(),
         };
         let started = Instant::now();
-        let answer = exchange(
+        let answer = PanelConnection::new().exchange(
             &binding,
             serde_json::json!({"type": "read_frame", "id": "s1"}),
             Duration::from_millis(300),
@@ -1042,7 +1169,7 @@ mod tests {
             port,
             token: "tok".into(),
         };
-        let answer = exchange(
+        let answer = PanelConnection::new().exchange(
             &binding,
             serde_json::json!({"type": "read_frame", "id": "s1"}),
             Duration::from_secs(5),
