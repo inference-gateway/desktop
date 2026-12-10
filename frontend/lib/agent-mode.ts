@@ -26,11 +26,6 @@ export function nextMode(mode: AgentMode): AgentMode {
   return AGENT_MODES[(AGENT_MODES.indexOf(mode) + 1) % AGENT_MODES.length];
 }
 
-/** A stored mode, or standard when it is missing or unknown. */
-export function parseMode(value: string | null): AgentMode {
-  return AGENT_MODES.find((mode) => mode === value) ?? "standard";
-}
-
 /** The mode a decided plan runs in, as the CLI switches it, or null when the
  * plan is sent back and the chat keeps planning. */
 export function modeAfterPlan(action: PlanAction): AgentMode | null {

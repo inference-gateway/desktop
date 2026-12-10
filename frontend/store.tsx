@@ -31,7 +31,7 @@ import { chatWorkspace, moveHops, sidebarConversations, THIS_COMPUTER } from "@/
 import { workspaceModel } from "@/lib/workspace-model";
 import { autoGrow } from "@/lib/textarea";
 import { matchShortcut } from "@/lib/shortcuts";
-import { modeAfterPlan, nextMode, parseMode, type AgentMode, type PlanAction } from "@/lib/agent-mode";
+import { modeAfterPlan, nextMode, type AgentMode, type PlanAction } from "@/lib/agent-mode";
 import { coalesce } from "@/lib/coalesce";
 import { isBashCommand } from "@/lib/tools";
 import {
@@ -57,7 +57,6 @@ import { PromptQueueProvider, usePromptQueue } from "@/stores/prompt-queue";
 import { ComputersProvider, useComputers } from "@/stores/computers";
 import { RoomsProvider, useRooms } from "@/stores/rooms";
 
-const AGENT_MODE_KEY = "agentMode";
 const AWAITING_LABELS = {
   approval: "Awaiting approval...",
   question: "Awaiting answer...",
@@ -184,7 +183,7 @@ function useDesktopStore() {
   const { queuedPrompts, queuePrompt, dropQueued, clearQueued, takeAllQueued } = usePromptQueue();
   const { drivenId, setDrivenId, setMoving, movingRef } = useComputers();
   const { closeRoom } = useRooms();
-  const [agentMode, setAgentModeState] = useState<AgentMode>(() => parseMode(localStorage.getItem(AGENT_MODE_KEY)));
+  const [agentMode, setAgentModeState] = useState<AgentMode>("standard");
   const [agentModes, setAgentModes] = useState<Record<string, AgentMode>>({});
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [maxSessions, setMaxSessionsState] = useState<number>(() => {
@@ -247,10 +246,7 @@ function useDesktopStore() {
   const setAgentMode = useCallback((mode: AgentMode) => {
     const id = activeIdRef.current;
     if (id) setAgentModes((prev) => ({ ...prev, [id]: mode }));
-    else {
-      setAgentModeState(mode);
-      localStorage.setItem(AGENT_MODE_KEY, mode);
-    }
+    else setAgentModeState(mode);
   }, []);
 
   const setMaxSessions = useCallback((n: number) => {
@@ -766,7 +762,10 @@ function useDesktopStore() {
       try {
         const ch = chatEvents(runId, isInit ? projectName : undefined);
         const mode = isInit ? "auto" : (agentModes[runId] ?? agentMode);
-        if (!(runId in agentModes)) setAgentModes((p) => ({ ...p, [runId]: mode }));
+        if (!(runId in agentModes)) {
+          setAgentModes((p) => ({ ...p, [runId]: mode }));
+          setAgentModeState("standard");
+        }
         const runsOn =
           runId in workspaceOfRef.current
             ? workspaceOfRef.current[runId]
