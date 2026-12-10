@@ -83,7 +83,6 @@ export type ChatState = {
   seenImages: string[];
   paused?: boolean;
   backgroundJobs: BackgroundJob[];
-  /** The session's todo list as the CLI last published it, with the times it stamped. Absent until it did. */
   todos?: TodoItem[];
   agentStartup: Record<string, { message: string; done: number; total: number }>;
   recording?: AgentRecording;
