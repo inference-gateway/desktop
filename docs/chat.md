@@ -15,7 +15,7 @@ The status bar's mode button shows the chat's current agent mode. There are four
 
 Clicking the mode button moves the chat on to the next mode, and Shift+Tab in the composer does the same: Standard, Plan, Auto, Auto with judge, back to Standard. Standard mode is invisible in the button (it is the default), so anything the button shows means the chat is not in Standard mode.
 
-A mode belongs to its chat, not to the app: switching modes in one chat leaves every other chat alone, and a fresh chat opens in Standard mode again.
+A mode belongs to its chat, not to the app: switching modes in one chat leaves every other chat alone, and a fresh chat opens in Standard mode again. A mode picked before a chat's first message belongs to that chat too, and the next fresh chat is back in Standard mode.
 
 **Try in mock mode:** click the mode button into Auto mode and send `create a file named auto-approve.txt` - the Write runs with no approval card. In a fresh chat the same prompt pauses for approval, because the mode stayed behind with the old chat.
 

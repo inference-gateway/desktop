@@ -1,0 +1,18 @@
+name: plan mode picked before the first message stays with that chat
+cleanup:
+  - planned.txt
+narration:
+  - "Open a fresh chat."
+  - "Switch to plan mode before sending anything."
+  - "The button names plan mode."
+  - "Send the first message - the chat opens in plan mode and the agent plans."
+  - "Open a brand-new chat - plan mode stayed behind with the old one."
+  - "The new chat is back in standard mode."
+steps:
+  - new_chat
+  - click: { button: "Standard mode - protected tool actions ask first" }
+  - wait_for: { button: "Plan mode - the agent plans before it changes anything", timeout: 15 }
+  - send: "plan a file named planned.txt"
+  - wait_for: { button: "Approve each step", timeout: 30 }
+  - new_chat
+  - wait_for: { button: "Standard mode - protected tool actions ask first", timeout: 15 }
