@@ -848,6 +848,9 @@ export const api = {
   saveClusterFolders: (folders: ClusterFolder[]) => invoke<void>("save_cluster_folders", { folders }),
   checkWorkspace: (context: string, namespace: string, name: string) =>
     invoke<ClusterCheck>("check_workspace", { context, namespace, name }),
+  /** Pulls the saved workspace's image on every node of its cluster, one line per node state change. */
+  prepullWorkspaceImage: (name: string, onLine: Channel<string>) =>
+    invoke<void>("prepull_workspace_image", { name, onLine }),
   workspaceMachines: (context: string, namespace: string, name: string) =>
     invoke<Machine[]>("workspace_machines", { context, namespace, name }),
   deleteWorkspaceMachine: (context: string, namespace: string, machine: string) =>

@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   api,
+  Channel,
   type Capability,
   type ClusterFolder,
   type ClusterConfig,
@@ -226,6 +227,7 @@ function WorkspaceRow({
 
 function WorkspaceForm({
   editing,
+  saved,
   clusters,
   contexts,
   capabilities,
@@ -236,6 +238,7 @@ function WorkspaceForm({
   onCancel,
 }: {
   editing: Editing;
+  saved?: WorkspaceConfig;
   clusters: ClusterConfig[];
   contexts: string[];
   capabilities: Capability[];
@@ -340,6 +343,7 @@ function WorkspaceForm({
         <span className={HINT_CLASS}>
           The image every session's pod runs. It needs the infer CLI, and a desktop for the switches below.
         </span>
+        {runsInCluster(draft) && <PrepullImage name={saved?.name} savedImage={saved?.image} image={draft.image} />}
       </div>
       <div className="grid grid-cols-3 gap-3">
         <div className={FIELD_CLASS}>
@@ -494,6 +498,46 @@ function WorkspaceForm({
   );
 }
 
+/** Pulls the saved image on every node of the workspace's cluster, so no teleport waits for it, and lists each node
+ * as the CLI reports its pull. The draft has to be saved with this image first, since the CLI reads daemon.yaml. */
+function PrepullImage({ name, savedImage, image }: { name?: string; savedImage?: string; image: string }) {
+  const [lines, setLines] = useState<string[]>([]);
+  const [running, setRunning] = useState(false);
+  const saved = Boolean(name) && savedImage === image;
+  const prepull = async () => {
+    if (!name) return;
+    setRunning(true);
+    setLines([]);
+    const onLine = new Channel<string>();
+    onLine.onmessage = (line) => setLines((previous) => [...previous, line]);
+    try {
+      await api.prepullWorkspaceImage(name, onLine);
+      setLines((previous) => [...previous, "Every node holds the image."]);
+    } catch (e) {
+      setLines((previous) => [...previous, String(e)]);
+    } finally {
+      setRunning(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-1">
+      <Button
+        variant="outline"
+        size="xs"
+        className="self-start"
+        disabled={!saved || running}
+        title={saved ? "Pull this image on every node of the cluster now" : "Save the workspace with this image first"}
+        onClick={prepull}
+      >
+        Pre-pull image on all nodes
+      </Button>
+      {lines.length > 0 && (
+        <pre className="whitespace-pre-wrap text-[0.72rem] text-muted-foreground">{lines.join("\n")}</pre>
+      )}
+    </div>
+  );
+}
+
 // The computers sessions can run on: the workspaces of ~/.infer/daemon.yaml, each on a cluster of the Compute tab or
 // with its own connection. The daemon reads them when it starts, so a change asks for a CLI restart.
 export function WorkspacesTab() {
@@ -639,6 +683,7 @@ export function WorkspacesTab() {
           <WorkspaceForm
             key={editing.previous ?? "new"}
             editing={editing}
+            saved={configs.find((c) => c.name === editing.previous)}
             clusters={clusters}
             contexts={contexts}
             capabilities={capabilities}

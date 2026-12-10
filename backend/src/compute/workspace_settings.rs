@@ -794,6 +794,25 @@ pub(crate) async fn check_workspace(
     check
 }
 
+/// Pulls a Kubernetes workspace's image on every node of its cluster through
+/// `infer workspaces oci pull`, forwarding each node's pull state as a line.
+#[tauri::command]
+pub(crate) async fn prepull_workspace_image(
+    name: String,
+    on_line: tauri::ipc::Channel<String>,
+) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        crate::cli::launch::run_infer_streaming(
+            &crate::env::home_dir(),
+            ["workspaces", "oci", "pull", name.as_str()],
+            &on_line,
+        )
+        .map_err(|e| format!("infer workspaces oci pull {name} failed: {e}"))
+    })
+    .await
+    .map_err(|e| format!("pre-pull task failed: {e}"))?
+}
+
 /// The claims the workspace called `name` mounts, as `daemon.yaml` lists them.
 fn claims_of(name: &str) -> Vec<String> {
     workspace_configs()
