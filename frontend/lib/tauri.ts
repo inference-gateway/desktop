@@ -94,6 +94,7 @@ export type AgentEvent =
   | { kind: "UserMessage"; content: string }
   | { kind: "BackgroundNote"; content: string }
   | { kind: "BackgroundTasks"; running: number; jobs: BackgroundJob[] }
+  | { kind: "Todos"; todos: unknown[] }
   | { kind: "NextStepSuggestion"; text: string }
   | { kind: "RecordingStarted"; path: string; area: RecordedArea }
   | {

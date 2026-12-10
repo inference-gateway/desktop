@@ -84,6 +84,11 @@ pub(crate) enum AgentEvent {
         running: u64,
         jobs: Vec<BackgroundJob>,
     },
+    /// The session's todo list as the CLI keeps it, with the times it stamps,
+    /// also when a wait on the user pauses the item in progress.
+    Todos {
+        todos: Vec<serde_json::Value>,
+    },
     /// The one-line next step the CLI suggests after a turn - empty means none.
     NextStepSuggestion {
         text: String,
@@ -573,6 +578,11 @@ impl AgentParser {
                 .and_then(|j| serde_json::from_value(j).ok())
                 .unwrap_or_default();
             return Some(AgentEvent::BackgroundTasks { running, jobs });
+        }
+        if let Some(todos) = state.get("todos").and_then(|t| t.as_array()) {
+            return Some(AgentEvent::Todos {
+                todos: todos.clone(),
+            });
         }
         let text = state.get("nextStepSuggestion")?.as_str()?;
         Some(AgentEvent::NextStepSuggestion {
@@ -1120,7 +1130,7 @@ mod tests {
     fn test_parse_screen_recording_state_start_stop_and_run_finished() {
         let on = r#"{"type":"STATE_DELTA","delta":[{"op":"add","path":"/screenRecording","value":{"active":true,"path":"/tmp/r/2026.mp4","region":{"x":100,"y":80,"width":400,"height":300},"frameWidth":1024,"frameHeight":640}}]}"#;
         let (events, _) = parse_all(&[
-            r#"{"type":"STATE_SNAPSHOT","snapshot":{"todos":[],"screenRecording":{"active":false}}}"#,
+            r#"{"type":"STATE_SNAPSHOT","snapshot":{"screenRecording":{"active":false}}}"#,
             on,
             r#"{"type":"STATE_DELTA","delta":[{"op":"add","path":"/screenRecording","value":{"active":false}}]}"#,
             r#"{"type":"RUN_FINISHED","result":{"inputTokens":1}}"#,
@@ -1149,9 +1159,21 @@ mod tests {
             r#"{"type":"STATE_SNAPSHOT","snapshot":{"screenRecording":{"active":true,"path":"/tmp/r.mp4","region":{"x":0,"y":0,"width":10,"height":10},"frameWidth":100,"frameHeight":50}}}"#,
             r#"{"type":"STATE_DELTA","delta":[{"op":"add","path":"/todos","value":[]}]}"#,
         ]);
-        assert_eq!(events.len(), 1);
+        assert_eq!(events.len(), 2);
         assert!(
             matches!(&events[0], AgentEvent::RecordingStarted { path, .. } if path == "/tmp/r.mp4")
+        );
+        assert!(matches!(&events[1], AgentEvent::Todos { todos } if todos.is_empty()));
+    }
+
+    #[test]
+    fn test_parse_todos_delta_carries_the_stamped_list() {
+        let (events, _) = parse_all(&[
+            r#"{"type":"STATE_DELTA","delta":[{"op":"add","path":"/todos","value":[{"id":"1","content":"grade","status":"in_progress","elapsed_ms":90000}]}]}"#,
+        ]);
+        assert_eq!(events.len(), 1);
+        assert!(
+            matches!(&events[0], AgentEvent::Todos { todos } if todos.len() == 1 && todos[0]["elapsed_ms"] == 90000)
         );
     }
 

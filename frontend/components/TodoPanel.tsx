@@ -52,14 +52,14 @@ function Elapsed({ todo, now }: { todo: TodoItem; now: number }) {
 }
 
 /** Pinned, editable todo list for the active session. The list comes from the
- * agent's last TodoWrite call (see todosFrom), and user edits live in a
+ * CLI's last todos state, else the agent's last TodoWrite call (see todosFrom), and user edits live in a
  * per-session draft until "Send to agent" hands them back. */
 export function TodoPanel() {
-  const { items } = useChatStream();
+  const { items, todos } = useChatStream();
   const { sessionId, running, sendText, todoDrafts, setTodoDraft } = useDesktop();
   const draftKey = sessionId ?? "new";
   const draft = todoDrafts[draftKey] ?? null;
-  const agentTodos = todosFrom(items);
+  const agentTodos = todos ?? todosFrom(items);
   const shown = draft ?? agentTodos;
   const dirty = draft !== null && todosDiffer(draft, agentTodos);
   const [open, setOpen] = useState(false);

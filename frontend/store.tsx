@@ -1487,6 +1487,7 @@ function useDesktopStore() {
   const stream = {
     transcripts,
     items: active.items,
+    todos: active.todos,
     recording: active.recording,
     tokenUsage: active.usage,
     runLabel,
