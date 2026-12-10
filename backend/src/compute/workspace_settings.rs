@@ -1199,6 +1199,8 @@ mod tests {
         );
         assert_eq!(workspace.env["INFER_TOOLS_BASH_ALLOW_APPEND"], ".*");
         assert_eq!(workspace.env["INFER_TEXT_TO_SPEECH_ENABLED"], "true");
+        assert_eq!(workspace.env["INFER_TEXT_TO_SFX_ENABLED"], "true");
+        assert_eq!(workspace.env["INFER_TEXT_TO_VIDEO_ENABLED"], "true");
         assert!(!workspace.env.contains_key("INFER_TEXT_TO_SPEECH_MODEL"));
         assert!(workspace.forward_voice_samples);
     }
