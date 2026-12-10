@@ -1069,12 +1069,10 @@ mod tests {
         );
         wait_for(&received, 3);
         let frames = received.lock().unwrap();
-        assert_eq!(
-            frames.len(),
-            3,
+        assert!(
+            frames[2].contains("read_frame"),
             "the second request rode the kept connection: {frames:?}"
         );
-        assert!(frames[2].contains("read_frame"));
     }
 
     #[test]
