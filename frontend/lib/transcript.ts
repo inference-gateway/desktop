@@ -83,6 +83,7 @@ export type ChatState = {
   seenImages: string[];
   paused?: boolean;
   backgroundJobs: BackgroundJob[];
+  todos?: TodoItem[];
   agentStartup: Record<string, { message: string; done: number; total: number }>;
   recording?: AgentRecording;
   suggestion: string;
@@ -328,25 +329,29 @@ export function todosFrom(items: TranscriptItem[]): TodoItem[] {
     if (it.kind !== "tool" || it.name !== "TodoWrite") continue;
     try {
       const todos = writtenTodos(it);
-      if (!Array.isArray(todos)) continue;
-      const out: TodoItem[] = [];
-      for (const raw of todos) {
-        const t = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-        if (typeof t.content !== "string" || !t.content.trim()) continue;
-        out.push({
-          content: t.content,
-          status: t.status === "in_progress" || t.status === "completed" ? t.status : "pending",
-          ...(typeof t.id === "string" && { id: t.id }),
-          ...(typeof t.started_at === "string" && { started_at: t.started_at }),
-          ...(typeof t.elapsed_ms === "number" && { elapsed_ms: t.elapsed_ms }),
-        });
-      }
-      return out;
+      if (Array.isArray(todos)) return todoItemsOf(todos);
     } catch {
       continue;
     }
   }
   return [];
+}
+
+/** The todo items in a list the CLI wrote, skipping what is not one. */
+export function todoItemsOf(todos: unknown[]): TodoItem[] {
+  const out: TodoItem[] = [];
+  for (const raw of todos) {
+    const t = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+    if (typeof t.content !== "string" || !t.content.trim()) continue;
+    out.push({
+      content: t.content,
+      status: t.status === "in_progress" || t.status === "completed" ? t.status : "pending",
+      ...(typeof t.id === "string" && { id: t.id }),
+      ...(typeof t.started_at === "string" && { started_at: t.started_at }),
+      ...(typeof t.elapsed_ms === "number" && { elapsed_ms: t.elapsed_ms }),
+    });
+  }
+  return out;
 }
 
 // A background job's landed note starts with the supervisor's header line,
@@ -600,6 +605,8 @@ function applyEvent(state: ChatState, event: AgentEvent, now: number): ChatState
     }
     case "BackgroundTasks":
       return { ...state, backgroundJobs: Array.isArray(event.jobs) ? event.jobs : [] };
+    case "Todos":
+      return { ...state, todos: todoItemsOf(event.todos) };
     case "NextStepSuggestion":
       return { ...state, suggestion: event.text };
     case "RecordingStarted":

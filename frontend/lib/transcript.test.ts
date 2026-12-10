@@ -1063,6 +1063,20 @@ test("background_tasks snapshot feeds delegations and clears on Done", () => {
   expect(done.backgroundJobs).toEqual([]);
 });
 
+test("the CLI's todos state carries the stamped list, also while a wait pauses the item in progress", () => {
+  const todos = [
+    { id: "1", content: "stabilise", status: "completed", elapsed_ms: 5000 },
+    { id: "2", content: "grade", status: "in_progress", elapsed_ms: 90_000 },
+    { content: "" },
+  ];
+  const s = run([ev({ kind: "Todos", todos })]);
+  expect(s.todos).toEqual([
+    { id: "1", content: "stabilise", status: "completed", elapsed_ms: 5000 },
+    { id: "2", content: "grade", status: "in_progress", elapsed_ms: 90_000 },
+  ]);
+  expect(todoElapsedMs(s.todos![1], Date.now())).toBe(90_000);
+});
+
 test("a persisted background note reloads as a task_result, not a user bubble", () => {
   const s = run([
     { type: "loadHistory", messages: [{ id: "1", role: "user", content: "[A2A Task Completed: x]\n\nok" }] },
