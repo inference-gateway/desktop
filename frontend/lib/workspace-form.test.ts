@@ -6,6 +6,7 @@ import {
   EMPTY_WORKSPACE,
   formatEnv,
   hasCapability,
+  imageTrailingCli,
   parseEnv,
   quantityOf,
   resourceProblems,
@@ -163,4 +164,16 @@ test("an amount is a Kubernetes quantity and a request stays at or below its lim
   expect(draftProblem({ ...draft, resources: wrong })).toContain("CPU and memory");
   expect(draftProblem({ ...draft, kind: "machine", resources: wrong })).toBeNull();
   expect(runsInCluster({ compute: "infer-k3s", kind: "" })).toBe(true);
+});
+
+test("an older computer image than the installed CLI is offered the CLI's tag", () => {
+  expect(imageTrailingCli("ghcr.io/inference-gateway/computer:0.270.3", "0.275.0")).toBe(
+    "ghcr.io/inference-gateway/computer:0.275.0",
+  );
+  expect(imageTrailingCli("ghcr.io/inference-gateway/computer:0.275.0", "0.275.0")).toBeNull();
+  expect(imageTrailingCli("ghcr.io/inference-gateway/computer:0.276.0", "0.275.0")).toBeNull();
+  expect(imageTrailingCli("ghcr.io/inference-gateway/computer:latest", "0.275.0")).toBeNull();
+  expect(imageTrailingCli("ghcr.io/inference-gateway/computer:0.270.3", "dev")).toBeNull();
+  expect(imageTrailingCli("ghcr.io/inference-gateway/computer:0.270.3", undefined)).toBeNull();
+  expect(imageTrailingCli("registry.local/computer:0.1.0", "0.275.0")).toBeNull();
 });

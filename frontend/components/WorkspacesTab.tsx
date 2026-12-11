@@ -21,6 +21,7 @@ import {
   runsInCluster,
   EMPTY_WORKSPACE,
   hasCapability,
+  imageTrailingCli,
   LOCAL_CLUSTER,
   withCapability,
   WORKSPACE_KINDS,
@@ -39,6 +40,8 @@ import {
 } from "./ClusterParts";
 import { WorkspaceVolumes } from "./WorkspaceVolumes";
 import { useDesktop } from "@/store";
+import { useBackend } from "@/stores/backend";
+import { cn } from "@/lib/utils";
 
 const RESOURCE_FIELDS = [
   { key: "cpu_request", id: "workspace-cpu-request", label: "CPU request", placeholder: "2" },
@@ -253,6 +256,8 @@ function WorkspaceForm({
     onChange({ ...draft, [key]: event.target.value });
   const cluster = clusters.find((c) => c.name === draft.compute);
   const ownConnection = !draft.compute;
+  const cliVersion = useBackend().updates.find((update) => update.name === "CLI")?.current;
+  const newerImage = imageTrailingCli(draft.image, cliVersion);
   const resourceProblem = resourceProblems(draft.resources);
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
@@ -343,6 +348,14 @@ function WorkspaceForm({
         <span className={HINT_CLASS}>
           The image every session's pod runs. It needs the infer CLI, and a desktop for the switches below.
         </span>
+        {newerImage && (
+          <span className={cn(HINT_CLASS, "flex items-center gap-2 text-warn")}>
+            This image trails the installed CLI {cliVersion}, which the image carries for the computer.
+            <Button type="button" variant="outline" size="sm" onClick={() => onChange({ ...draft, image: newerImage })}>
+              Use image {newerImage.split(":")[1]}
+            </Button>
+          </span>
+        )}
         {runsInCluster(draft) && <PrepullImage name={saved?.name} savedImage={saved?.image} image={draft.image} />}
       </div>
       <div className="grid grid-cols-3 gap-3">

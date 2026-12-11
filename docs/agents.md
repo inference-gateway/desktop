@@ -39,6 +39,8 @@ A chat that already started can move too: **Move to workspace** in its composer 
 
 A Kubernetes workspace sets the **CPU** and **memory** of its computers, each as a request and a limit, in Kubernetes quantities such as `500m`, `2` or `4Gi`. They are saved as the `resources` block of the workspace in `daemon.yaml` and need `infer` CLI v0.255.0 or newer. Empty fields leave the amounts to the cluster. A running computer keeps what it started with, and the next one gets the new values. The **Computers** view shows what each computer was given - its CPUs, its memory and its GPUs - and whether it is a sandbox, a pod of its own in a cluster, or a real system.
 
+The image carries the CLI that runs the agent on the computer, so a pinned image falls behind the CLI the desktop updates. The form says when the image trails the installed CLI, and **Use image** moves it to the matching tag - the images are released with the CLI under the same tags.
+
 A workspace's **User data** is a cloud-init script each of its computers runs as root when it boots, before the agent starts, to install what the agents need. The local cluster's workspace runs the CLI's Debian desktop image, `ghcr.io/inference-gateway/computer`, which brings Chromium with the opentask extension for [browser use](browser-use.md#on-an-agents-computer), so its user data starts empty. A computer boots to an empty desktop - the browser stays closed until an agent opens it for a task that needs the web.
 
 See [examples/computer-use](../examples/computer-use) for three agents on Debian desktops in a local Kubernetes cluster.

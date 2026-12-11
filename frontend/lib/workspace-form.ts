@@ -30,6 +30,26 @@ export const EMPTY_WORKSPACE: WorkspaceConfig = {
   no_gpu: false,
 };
 
+const COMPUTER_IMAGE = "ghcr.io/inference-gateway/computer";
+
+/** The computer image tag matching the installed CLI when `image` pins an older release of the CLI's image, which
+ * carries the CLI that runs the agent on the computer, else null. A locally built CLI (`dev`) compares with nothing. */
+export function imageTrailingCli(image: string, cliVersion: string | undefined): string | null {
+  const [repo, tag] = image.trim().split(":");
+  if (!cliVersion || repo !== COMPUTER_IMAGE || !tag) return null;
+  const pinned = releaseOf(tag);
+  const installed = releaseOf(cliVersion);
+  if (!pinned || !installed) return null;
+  const differs = pinned.findIndex((part, i) => part !== installed[i]);
+  return differs >= 0 && pinned[differs] < installed[differs] ? `${COMPUTER_IMAGE}:${cliVersion}` : null;
+}
+
+function releaseOf(version: string): number[] | null {
+  const parts = version.replace(/^v/, "").split(".");
+  if (parts.length !== 3 || parts.some((part) => !/^\d+$/.test(part))) return null;
+  return parts.map(Number);
+}
+
 const QUANTITY = /^(\d+\.?\d*|\.\d+)(n|u|m|k|M|G|T|P|E|Ki|Mi|Gi|Ti|Pi|Ei)?$/;
 const QUANTITY_SCALE: Record<string, number> = {
   "": 1,
