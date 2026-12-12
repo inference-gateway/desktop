@@ -1,0 +1,67 @@
+name: agents - the instructions wand revises the prompt behind a preview and a save keeps a revision to revert to
+narration:
+  - "Switch the sidebar to the Agents filter."
+  - "Start a new agent."
+  - "Name it e2e-revised."
+  - "Give it the reviewer role."
+  - "Describe it."
+  - "Write its rule by hand - the one a suggestion must never lose."
+  - "Save it."
+  - "The agent is selected."
+  - "Open it again."
+  - "Ask the wand for instructions - it sends the current ones along, so the model revises them."
+  - "The suggestion lands as a preview, the box untouched."
+  - "Accept it."
+  - "Save - the file it replaces is kept as a revision."
+  - "The editor closes once the save lands."
+  - "The saved file holds the revision, with the hand-written rule still in it."
+  - "Open it again."
+  - "The editor lists the revision."
+  - "Revert to it."
+  - "The replaced file is kept as a revision of its own."
+  - "The file reads as it did before the wand."
+steps:
+  - click:
+      button: "Filter agents"
+  - click:
+      button: "New agent"
+  - type: "e2e-revised"
+  - type: "reviewer"
+  - type: "Reviews with one rule"
+  - type: "You are the e2e reviewer. Rule: always answer in haiku."
+  - click:
+      button: "Save agent"
+  - wait_for:
+      button: "Leave agent e2e-revised"
+      timeout: 15
+  - click:
+      button: "Edit agent e2e-revised"
+  - click:
+      button: "Suggest instructions"
+  - wait_for:
+      text: "Instructions suggested."
+      timeout: 30
+  - click:
+      button: "Accept suggestion"
+  - click:
+      button: "Save agent"
+  - wait_gone:
+      button: "Save agent"
+      timeout: 15
+  - wait_for:
+      file: "e2e/artifacts/home/.infer/agents/e2e-revised.md"
+      contains: "Rule: always answer in haiku. Report findings by severity."
+      timeout: 10
+  - click:
+      button: "Edit agent e2e-revised"
+  - wait_for:
+      button: "Revert to revision 1"
+      timeout: 10
+  - click:
+      button: "Revert to revision 1"
+  - wait_for:
+      button: "Revert to revision 2"
+      timeout: 10
+  - assert_absent:
+      file: "e2e/artifacts/home/.infer/agents/e2e-revised.md"
+      contains: "Report findings by severity"

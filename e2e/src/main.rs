@@ -414,10 +414,13 @@ fn step_run(app: &AppDriver, step: &Step) -> Result<()> {
         }
         Step::AssertAbsent { assert_absent } => {
             let path = app.resolve(&assert_absent.file);
-            if path.exists() {
-                bail!("{} exists but should not", path.display());
+            match &assert_absent.contains {
+                None if path.exists() => bail!("{} exists but should not", path.display()),
+                Some(needle) if std::fs::read_to_string(&path)?.contains(needle) => {
+                    bail!("{} still contains {needle:?}", path.display())
+                }
+                _ => Ok(()),
             }
-            Ok(())
         }
         Step::AssertAboveComposer {
             assert_above_composer,

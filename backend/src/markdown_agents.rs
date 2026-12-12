@@ -159,7 +159,7 @@ pub(crate) fn dir_of(name: &str, dirs: &[PathBuf], new_agents: PathBuf) -> PathB
         .unwrap_or(new_agents)
 }
 
-fn agent_dir(name: &str) -> PathBuf {
+pub(crate) fn agent_dir(name: &str) -> PathBuf {
     dir_of(name, &agent_dirs(), infer_dir().join("agents"))
 }
 
@@ -177,7 +177,7 @@ fn split_frontmatter(text: &str) -> Option<(&str, &str)> {
     Some((&rest[..end], body))
 }
 
-fn parse_agent(path: &Path, text: &str) -> Result<MarkdownAgent, String> {
+pub(crate) fn parse_agent(path: &Path, text: &str) -> Result<MarkdownAgent, String> {
     let (front, body) = split_frontmatter(text).ok_or("missing frontmatter")?;
     let fm: Frontmatter = serde_norway::from_str(front).map_err(|e| e.to_string())?;
     if !valid_agent_name(&fm.name) {
@@ -363,7 +363,8 @@ fn render(agent: &MarkdownAgent, kept: serde_norway::Mapping) -> Result<String, 
 
 /// Writes `<dir>/<name>.md` in place of `<dir>/<replaced>.md`, the agent's
 /// previous name on a rename, creating the directory. The keys the editor does
-/// not manage carry over, and a cleared model, computer or project leaves the file.
+/// not manage carry over, a cleared model, computer or project leaves the file,
+/// and the replaced file is kept as a revision.
 pub(crate) fn write_in(
     dir: &Path,
     agent: &MarkdownAgent,
@@ -384,6 +385,7 @@ pub(crate) fn write_in(
     check_role(&agent.role)?;
     std::fs::create_dir_all(dir).map_err(|e| format!("creating {}: {e}", dir.display()))?;
     let kept = unmanaged_frontmatter(&dir.join(format!("{replaced}.md")));
+    crate::agent_revisions::keep_revision_in(dir, replaced)?;
     let path = dir.join(format!("{}.md", agent.name));
     std::fs::write(&path, render(agent, kept)?)
         .map_err(|e| format!("writing {}: {e}", path.display()))?;
@@ -536,13 +538,18 @@ pub(crate) struct AgentSuggestion {
     pub(crate) instructions: String,
 }
 
-/// The `infer agents suggest` arguments: the role and name only when set, so
-/// a bare call draws a name and asks no model.
-fn suggest_args(role: &str, name: &str) -> Vec<String> {
+/// The `infer agents suggest` arguments: the role, name and current instructions
+/// only when set, so a bare call draws a name and asks no model, and with
+/// instructions the model revises them instead of starting over.
+fn suggest_args(role: &str, name: &str, instructions: &str) -> Vec<String> {
     let mut args: Vec<String> = ["agents", "suggest", "--format", "json"]
         .map(str::to_owned)
         .into();
-    for (flag, value) in [("--role", role.trim()), ("--name", name.trim())] {
+    for (flag, value) in [
+        ("--role", role.trim()),
+        ("--name", name.trim()),
+        ("--instructions", instructions.trim()),
+    ] {
         if !value.is_empty() {
             args.extend([flag.to_owned(), value.to_owned()]);
         }
@@ -550,15 +557,20 @@ fn suggest_args(role: &str, name: &str) -> Vec<String> {
     args
 }
 
-/// Asks the CLI for a name, or with a role a description and instructions
-/// for the agent `name`, so the editor's wands show what the terminal would.
+/// Asks the CLI for a name, or with a role a description and instructions for
+/// the agent `name`, revising the current instructions when given, so the
+/// editor's wands show what the terminal would.
 #[tauri::command]
-pub(crate) async fn suggest_agent(role: String, name: String) -> Result<AgentSuggestion, String> {
+pub(crate) async fn suggest_agent(
+    role: String,
+    name: String,
+    instructions: String,
+) -> Result<AgentSuggestion, String> {
     if !name.trim().is_empty() && !valid_agent_name(name.trim()) {
         return Err(format!("invalid agent name {name:?}"));
     }
     check_role(&role)?;
-    let args = suggest_args(&role, &name);
+    let args = suggest_args(&role, &name, &instructions);
     let dump =
         crate::cli::infer::run_infer(&args.iter().map(String::as_str).collect::<Vec<_>>()).await?;
     serde_json::from_str(&dump)
@@ -961,14 +973,18 @@ mod tests {
     #[test]
     fn a_suggestion_asks_only_with_what_is_set() {
         assert_eq!(
-            suggest_args("", ""),
+            suggest_args("", "", ""),
             ["agents", "suggest", "--format", "json"]
         );
         assert_eq!(
-            suggest_args(" tester ", "mia"),
+            suggest_args(" tester ", "mia", ""),
             [
                 "agents", "suggest", "--format", "json", "--role", "tester", "--name", "mia"
             ]
+        );
+        assert_eq!(
+            suggest_args("tester", "mia", "Keep every rule.\n")[8..],
+            ["--instructions", "Keep every rule."]
         );
     }
 

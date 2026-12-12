@@ -1,11 +1,11 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { ImagePlus, KeyRound, Mail, WandSparkles, X } from "lucide-react";
+import { History, ImagePlus, KeyRound, Mail, WandSparkles, X } from "lucide-react";
 import { useDesktop } from "@/store";
 import { useAgents } from "@/stores/agents";
 import { useSidebar } from "@/stores/sidebar";
 import { useBackend } from "@/stores/backend";
 import { useStatusActions } from "@/stores/status";
-import { api, type MarkdownAgent, type Workspace } from "@/lib/tauri";
+import { api, type AgentRevision, type MarkdownAgent, type Workspace } from "@/lib/tauri";
 import { agentModelServed, normaliseAgentName } from "@/lib/agents";
 import { FLUENT_EMOJIS, fluentAnimatedUrl, fluentStaticUrl, type FluentEmoji } from "@/lib/fluent-emoji";
 import { AgentAvatar } from "./AgentAvatar";
@@ -63,6 +63,9 @@ export function AgentEditor() {
   const [templating, setTemplating] = useState(false);
   const [suggesting, setSuggesting] = useState<SuggestedField | null>(null);
   const [suggested, setSuggested] = useState<SuggestedField | null>(null);
+  const [previewInstructions, setPreviewInstructions] = useState<string | null>(null);
+  const [revisions, setRevisions] = useState<AgentRevision[]>([]);
+  const [reverting, setReverting] = useState(false);
   const [animatedPick, setAnimatedPick] = useState<FluentEmoji | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [mcpServers, setMcpServers] = useState<string[]>([]);
@@ -81,6 +84,13 @@ export function AgentEditor() {
       .then((all) => setWorkspaces(all.filter((w) => w.kind !== "local")))
       .catch(() => {});
   }, []);
+  useEffect(() => {
+    if (!existing) return;
+    api
+      .listAgentRevisions(existing.name)
+      .then(setRevisions)
+      .catch(() => {});
+  }, [existing]);
 
   const set = <K extends keyof MarkdownAgent>(key: K, value: MarkdownAgent[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
@@ -162,13 +172,40 @@ export function AgentEditor() {
   const suggest = async (field: SuggestedField) => {
     setSuggesting(field);
     try {
-      const answer = await api.suggestAgent(field === "name" ? "" : draft.role.trim(), draft.name);
-      set(field, answer[field]);
+      const answer = await api.suggestAgent(
+        field === "name" ? "" : draft.role.trim(),
+        draft.name,
+        field === "instructions" ? draft.instructions : "",
+      );
+      if (field === "instructions" && draft.instructions.trim()) setPreviewInstructions(answer.instructions);
+      else set(field, answer[field]);
       setSuggested(field);
     } catch (e) {
       setError(String(e));
     } finally {
       setSuggesting(null);
+    }
+  };
+
+  const acceptPreview = () => {
+    if (previewInstructions !== null) set("instructions", previewInstructions);
+    setPreviewInstructions(null);
+  };
+
+  const revert = async (revision: AgentRevision) => {
+    if (!existing || reverting) return;
+    setReverting(true);
+    try {
+      const reverted = await api.revertAgent(existing.name, revision.name);
+      setDraft(reverted);
+      setRecipients(reverted.allowed_recipients.join(", "));
+      setPreviewInstructions(null);
+      setRevisions(await api.listAgentRevisions(existing.name));
+      await loadAgents();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setReverting(false);
     }
   };
 
@@ -526,7 +563,54 @@ export function AgentEditor() {
             {suggestButton("instructions", "Suggest instructions")}
           </div>
           {suggestedNotice("instructions", "Instructions suggested.")}
+          {previewInstructions !== null && (
+            <div className="flex flex-col gap-2 rounded-lg border border-dashed border-input p-3">
+              <span className="text-[0.72rem] text-muted-foreground">
+                Suggested revision of your instructions - accept it to replace the box, or discard it.
+              </span>
+              <pre className="max-h-[16rem] overflow-y-auto whitespace-pre-wrap font-mono text-[0.82rem] leading-relaxed text-foreground">
+                {previewInstructions}
+              </pre>
+              <div className="flex justify-end gap-2">
+                <Button size="sm" variant="ghost" onClick={() => setPreviewInstructions(null)}>
+                  Discard suggestion
+                </Button>
+                <Button size="sm" onClick={acceptPreview}>
+                  Accept suggestion
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
+
+        {existing && revisions.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <span className="text-[0.8rem] text-muted-foreground">Revisions</span>
+            <ul className="flex flex-col divide-y divide-border rounded-lg border border-input">
+              {revisions.map((revision, index) => (
+                <li key={revision.name} className="flex items-center gap-3 px-3 py-1.5 text-[0.8rem]">
+                  <History size={14} className="text-muted-foreground" />
+                  <span>{new Date(revision.time).toLocaleString()}</span>
+                  <span className="text-muted-foreground">{revision.size} bytes</span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="ml-auto"
+                    aria-label={`Revert to revision ${index + 1}`}
+                    disabled={reverting}
+                    onClick={() => revert(revision)}
+                  >
+                    Revert
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <span className="text-[0.72rem] text-muted-foreground/70">
+              Every save that replaces the file keeps the version it replaced, the last 20, under .revisions beside it.
+              A revert writes one back and keeps the current file the same way.
+            </span>
+          </div>
+        )}
 
         <div className="flex flex-col gap-1">
           <Label htmlFor="agent-email" className="text-[0.8rem] text-muted-foreground">
