@@ -937,6 +937,7 @@ function useDesktopStore() {
         return false;
       }
       const runId = activeId ?? crypto.randomUUID();
+      setHistory((prev) => (prev.at(-1) === text ? prev : [...prev, text]));
       if (!activeId && activeProject) assignProject(runId, activeProject);
       if (!activeId && activeAgent) assignAgent(runId, activeAgent);
       setActiveId(runId);
