@@ -13,6 +13,7 @@ narration:
   - "The suggestion lands as a preview, the box untouched."
   - "Accept it."
   - "Save - the file it replaces is kept as a revision."
+  - "The editor closes once the save lands."
   - "The saved file holds the revision, with the hand-written rule still in it."
   - "Open it again."
   - "The editor lists the revision."
@@ -44,6 +45,9 @@ steps:
       button: "Accept suggestion"
   - click:
       button: "Save agent"
+  - wait_gone:
+      button: "Save agent"
+      timeout: 15
   - wait_for:
       file: "e2e/artifacts/home/.infer/agents/e2e-revised.md"
       contains: "Rule: always answer in haiku. Report findings by severity."
