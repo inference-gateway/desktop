@@ -2,12 +2,18 @@ name: prompt history recall with arrow keys
 narration:
   - "Open a fresh chat."
   - "Send a prompt so it lands in the prompt history."
+  - "ArrowUp recalls it at once, before the run starts."
+  - "The composer holds the prompt while the run is still going."
+  - "ArrowDown returns to the empty draft."
   - "The run completes - no scenario matches, the gateway fallback answers."
   - "macOS only: ArrowUp in the composer recalls the previous prompt (CI only parses the YAML)."
   - "The composer now holds the recalled prompt - fails when recall breaks."
 steps:
   - new_chat
   - send: "remember this prompt for history recall"
+  - keypress: "up"
+  - assert_composer: { text: "remember this prompt for history recall" }
+  - keypress: "down"
   - wait_for: { text: "Done.", timeout: 30 }
   - keypress: "up"
   - assert_composer: { text: "remember this prompt for history recall" }
