@@ -246,6 +246,8 @@ export type ComposerSettings = {
 };
 /** What `infer agents suggest` proposed for a new agent: description and instructions only with a role. */
 export type AgentSuggestion = { name: string; description: string; instructions: string };
+/** One kept version of an agent file, as `infer agents revisions` lists it: the name a revert takes, its path, the RFC 3339 time of the write that replaced it and its size. */
+export type AgentRevision = { name: string; path: string; time: string; size: number };
 /** A Markdown agent (`<name>.md` in one of the agent dirs): frontmatter profile plus its instructions. */
 export type MarkdownAgent = {
   name: string;
@@ -788,7 +790,10 @@ export const api = {
   saveRoomRouter: (router: RouterSettings) => invoke<void>("save_room_router", { router }),
   listRoomAgents: () => invoke<RoomAgent[]>("list_room_agents"),
   createAgentFromRole: (agent: MarkdownAgent) => invoke<MarkdownAgent>("create_agent_from_role", { agent }),
-  suggestAgent: (role: string, name: string) => invoke<AgentSuggestion>("suggest_agent", { role, name }),
+  suggestAgent: (role: string, name: string, instructions: string) =>
+    invoke<AgentSuggestion>("suggest_agent", { role, name, instructions }),
+  listAgentRevisions: (name: string) => invoke<AgentRevision[]>("list_agent_revisions", { name }),
+  revertAgent: (name: string, revision: string) => invoke<MarkdownAgent>("revert_agent", { name, revision }),
   listHistory: (project: string | null) => invoke<string[]>("list_history", { project }),
   listShortcuts: () => invoke<Shortcut[]>("list_shortcuts"),
   mcpStatus: () => invoke<McpStatus>("mcp_status"),

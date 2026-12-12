@@ -4,6 +4,7 @@ use tauri::Manager;
 
 mod agent;
 mod agent_mail;
+mod agent_revisions;
 mod auth_settings;
 mod avatars;
 mod cli;
@@ -178,6 +179,8 @@ pub fn run() {
             markdown_agents::save_markdown_agent,
             markdown_agents::create_agent_from_role,
             markdown_agents::suggest_agent,
+            agent_revisions::list_agent_revisions,
+            agent_revisions::revert_agent,
             markdown_agents::delete_markdown_agent,
             markdown_agents::pick_agent_avatar,
             markdown_agents::remove_agent_avatar,

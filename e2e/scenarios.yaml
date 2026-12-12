@@ -635,3 +635,10 @@ scenarios:
     match: '(?i)propose a markdown agent named'
     turns:
       - content: '{"description": "Tests what it is handed and reports what broke.", "instructions": "You are the team tester. Run the suite, then report failures first."}'
+
+  # With --instructions the CLI asks for a revision of the current ones, which
+  # keeps the rule the user wrote (agent-revisions).
+  - name: agent-revise
+    match: '(?i)revise the markdown agent named'
+    turns:
+      - content: '{"description": "Reviews with one rule.", "instructions": "You are the e2e reviewer. Rule: always answer in haiku. Report findings by severity."}'

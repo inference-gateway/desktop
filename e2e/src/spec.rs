@@ -172,10 +172,13 @@ pub struct ClickTarget {
     pub button: String,
 }
 
+/// What `assert_absent` checks: the file does not exist, or with `contains`,
+/// exists without that text.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FileTarget {
     pub file: PathBuf,
+    pub contains: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
