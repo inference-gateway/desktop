@@ -72,12 +72,15 @@ fn chat_model_ids(listing: &str) -> Result<Vec<String>, String> {
 /// Mock mode's one source of truth for the model list: the `models:` block
 /// of the same scenarios file the infer children serve turns from
 /// (`INFER_GATEWAY_MOCK_SCENARIOS`, set by the e2e driver or manual mock
-/// dev). No scenarios file configured means no models to select.
+/// dev). A relative path resolves against `agent_cwd`, the base the infer
+/// children read it from. No scenarios file configured means no models.
 pub(crate) fn mock_models() -> Result<Vec<String>, String> {
     let path = std::env::var("INFER_GATEWAY_MOCK_SCENARIOS").map_err(|_| {
         "mock mode needs INFER_GATEWAY_MOCK_SCENARIOS pointing at a scenarios.yaml".to_string()
     })?;
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("reading {path}: {e}"))?;
+    let path = crate::env::agent_cwd().join(path);
+    let text =
+        std::fs::read_to_string(&path).map_err(|e| format!("reading {}: {e}", path.display()))?;
     parse_model_ids(&text)
 }
 
