@@ -10,7 +10,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::Emitter;
 
-pub(crate) const DEFAULT_PORT: u16 = 52789;
+/// The binding's port when no config names one. It sits below every OS's
+/// ephemeral range (Linux starts at 32768, macOS and Windows at 49152), so no
+/// program handed a free port by the OS can hold it while the daemon is down.
+pub(crate) const DEFAULT_PORT: u16 = 27789;
+/// The former default, which `infer init` and this app wrote into the config.
+/// It lies in the ephemeral range, so a binding still on it is moved.
+const LEGACY_DEFAULT_PORT: u16 = 52789;
 const BROWSER_USE_FILE: &str = "browser_use.yaml";
 const BOOT_WAIT: Duration = Duration::from_secs(15);
 const PROBE: Duration = Duration::from_millis(300);
@@ -65,7 +71,8 @@ fn token_of(section: Option<&serde_norway::Value>) -> Option<String> {
 
 /// The binding from `daemon.yaml`, falling back to `browser_use.yaml`'s
 /// extension port and token. Without a token anywhere, `daemon.yaml` is
-/// seeded with the binding on and a fresh token.
+/// seeded with the binding on and a fresh token. A binding on the former
+/// default port is moved to the default in `daemon.yaml`.
 pub(crate) fn binding() -> Result<Binding, String> {
     binding_in(&home_dir())
 }
@@ -92,31 +99,42 @@ fn binding_in(home: &Path) -> Result<Binding, String> {
     let daemon = read_yaml(&daemon_path).and_then(|v| v.get("binding").cloned());
     let browser = read_yaml(&infer_dir_in(home).join(BROWSER_USE_FILE))
         .and_then(|v| v.get("extension").cloned());
-    let port = port_of(daemon.as_ref())
+    let configured = port_of(daemon.as_ref())
         .or_else(|| port_of(browser.as_ref()))
         .unwrap_or(DEFAULT_PORT);
-    if let Some(token) = token_of(daemon.as_ref()).or_else(|| token_of(browser.as_ref())) {
-        return Ok(Binding { port, token });
+    let port = if configured == LEGACY_DEFAULT_PORT {
+        DEFAULT_PORT
+    } else {
+        configured
+    };
+    let token = token_of(daemon.as_ref()).or_else(|| token_of(browser.as_ref()));
+    match token {
+        Some(token) if port == configured => Ok(Binding { port, token }),
+        Some(token) => {
+            write_binding(&daemon_path, vec![("port", u64::from(port).into())])?;
+            Ok(Binding { port, token })
+        }
+        None => {
+            let token = hex::encode(rand::random::<[u8; 16]>());
+            write_binding(
+                &daemon_path,
+                vec![
+                    ("enabled", true.into()),
+                    ("port", u64::from(port).into()),
+                    ("token", token.as_str().into()),
+                ],
+            )?;
+            Ok(Binding { port, token })
+        }
     }
-    let token = hex::encode(rand::random::<[u8; 16]>());
-    crate::cli::config::update_file(&daemon_path, |existing| {
-        merge_binding(existing, port, &token)
-    })?;
-    Ok(Binding { port, token })
 }
 
-fn merge_binding(existing: Option<&str>, port: u16, token: &str) -> Result<String, String> {
-    let mut map = crate::cli::config::config_mapping(existing);
-    crate::cli::config::set_section(
-        &mut map,
-        "binding",
-        vec![
-            ("enabled", true.into()),
-            ("port", u64::from(port).into()),
-            ("token", token.into()),
-        ],
-    );
-    crate::cli::config::yaml_text(&map)
+fn write_binding(path: &Path, keys: Vec<(&str, serde_norway::Value)>) -> Result<(), String> {
+    crate::cli::config::update_file(path, |existing| {
+        let mut map = crate::cli::config::config_mapping(existing);
+        crate::cli::config::set_section(&mut map, "binding", keys);
+        crate::cli::config::yaml_text(&map)
+    })
 }
 
 /// One request to the daemon and its parsed answer. In mock mode the requests
@@ -384,6 +402,41 @@ mod tests {
                 token: "dae".into()
             }
         );
+    }
+
+    #[test]
+    fn binding_moves_off_the_former_default_port() {
+        let home = TempDir::new("daemon-binding-legacy");
+        let infer = infer_dir_in(&home);
+        std::fs::create_dir_all(&infer).unwrap();
+        let moved = Binding {
+            port: DEFAULT_PORT,
+            token: "ext".into(),
+        };
+
+        std::fs::write(
+            infer.join(BROWSER_USE_FILE),
+            "extension:\n  port: 52789\n  token: ext\n",
+        )
+        .unwrap();
+        assert_eq!(binding_in(&home).unwrap(), moved);
+        let written = std::fs::read_to_string(infer.join(DAEMON_FILE)).unwrap();
+        assert!(
+            written.contains(&format!("port: {DEFAULT_PORT}")),
+            "{written}"
+        );
+        assert!(!written.contains("token"), "{written}");
+        assert_eq!(binding_in(&home).unwrap(), moved);
+
+        std::fs::write(
+            infer.join(DAEMON_FILE),
+            "binding:\n  enabled: false\n  port: 52789\n  token: dae\n",
+        )
+        .unwrap();
+        assert_eq!(binding_in(&home).unwrap().port, DEFAULT_PORT);
+        let written = std::fs::read_to_string(infer.join(DAEMON_FILE)).unwrap();
+        assert!(written.contains("enabled: false"), "{written}");
+        assert!(written.contains("token: dae"), "{written}");
     }
 
     #[test]
