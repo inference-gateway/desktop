@@ -1,6 +1,7 @@
 use super::git::git_output;
 use super::project_dir;
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard};
 
 /// The tracked-file set for a content repo is the timeline JSON and text only.
 /// Media (large, append-only) and the derived export/ dir stay untracked, so
@@ -43,6 +44,17 @@ pub(crate) fn ensure_content_repo(dir: &Path) -> Result<(), String> {
 /// and switches undo off, commit through the environment if someone hits that.
 const CHECKPOINT_EMAIL: &str = "desktop@localhost";
 
+/// The message of the checkpoint undo and redo take of edits not yet committed.
+const PENDING_EDITS_MESSAGE: &str = "chore(timeline): checkpoint pending edits";
+
+/// Keeps checkpoints, undo and redo from interleaving, so an agent run's
+/// closing checkpoint and an undo pressed at that moment never race on git.
+static REPO_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock_repo() -> MutexGuard<'static, ()> {
+    REPO_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn head_sha(dir: &Path) -> Result<String, String> {
     git_output(dir, &["rev-parse", "HEAD"])
 }
@@ -67,6 +79,11 @@ fn can_undo(dir: &Path) -> bool {
 /// have no git config). Returns the new HEAD sha, or None when the tree was
 /// already clean so empty commits never pile up in the undo history.
 pub(crate) fn checkpoint(dir: &Path, message: &str) -> Result<Option<String>, String> {
+    let _repo = lock_repo();
+    commit_all(dir, message)
+}
+
+fn commit_all(dir: &Path, message: &str) -> Result<Option<String>, String> {
     git_output(dir, &["add", "-A"])?;
     if git_output(dir, &["diff", "--cached", "--quiet"]).is_ok() {
         return Ok(None);
@@ -114,10 +131,13 @@ pub(crate) async fn checkpoint_content_project(
     .map_err(|e| format!("checkpoint task failed: {e}"))?
 }
 
-/// Undo one checkpoint: hard-reset to HEAD~1. Returns the popped commit (the
-/// redo target), the commit now at HEAD (the base a later redo must match), and
-/// whether a further undo is possible.
+/// Undo one checkpoint: hard-reset to HEAD~1. Edits not yet committed, such as
+/// an agent's before its run's checkpoint lands, are that checkpoint. Returns
+/// the popped commit (the redo target), the commit now at HEAD (the base a
+/// later redo must match), and whether a further undo is possible.
 fn undo(dir: &Path) -> Result<UndoResult, String> {
+    let _repo = lock_repo();
+    commit_all(dir, PENDING_EDITS_MESSAGE)?;
     if !can_undo(dir) {
         return Err("nothing to undo".to_string());
     }
@@ -143,8 +163,8 @@ pub(crate) async fn undo_content_project(name: String) -> Result<UndoResult, Str
 }
 
 /// Redo a previously undone commit: hard-reset to `sha`, but only if HEAD still
-/// sits on `base` (the commit we undid to). A mismatch means a new commit landed
-/// since - the redo is stale, so it is refused and the caller drops it.
+/// sits on `base` (the commit we undid to). A mismatch means a new commit or an
+/// edit landed since - the redo is stale, so it is refused and the caller drops it.
 #[tauri::command]
 pub(crate) async fn redo_content_project(
     name: String,
@@ -155,6 +175,8 @@ pub(crate) async fn redo_content_project(
         let dir = project_dir(&name)
             .filter(|d| d.join(".git").exists())
             .ok_or_else(|| format!("{name} is not a git project"))?;
+        let _repo = lock_repo();
+        commit_all(&dir, PENDING_EDITS_MESSAGE)?;
         if head_sha(&dir)? != base {
             return Err("redo unavailable - project changed".to_string());
         }
@@ -231,6 +253,25 @@ mod tests {
 
         git_output(&repo, &["reset", "--hard", &undone.popped]).unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "v2");
+    }
+
+    #[test]
+    fn undo_takes_back_edits_not_yet_checkpointed() {
+        let repo = TempDir::new("content-pending");
+        let file = repo.join("main.timeline.json");
+        ensure_content_repo(&repo).unwrap();
+        checkpoint(&repo, "before run").unwrap();
+        std::fs::write(&file, "base").unwrap();
+        let base = checkpoint(&repo, "base").unwrap().unwrap();
+        std::fs::write(&file, "captions").unwrap();
+
+        let undone = undo(&repo).unwrap();
+        assert_eq!(undone.base, base);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "base");
+        assert_eq!(checkpoint(&repo, "run done").unwrap(), None);
+
+        git_output(&repo, &["reset", "--hard", &undone.popped]).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "captions");
     }
 
     fn commit_by_hand(repo: &Path, file: &Path, text: &str) {
