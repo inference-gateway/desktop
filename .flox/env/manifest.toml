@@ -22,5 +22,5 @@ claude-code.pkg-group = "claude-code"
 codex.pkg-path = "codex"
 codex.version = "0.172.0"
 codex.pkg-group = "codex"
-infer.flake = "github:inference-gateway/cli/v0.270.1"
+infer.flake = "github:inference-gateway/cli/v0.276.2"
 

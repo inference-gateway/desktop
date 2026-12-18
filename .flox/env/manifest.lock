@@ -35,7 +35,7 @@
         "version": "3.53.1"
       },
       "infer": {
-        "flake": "github:inference-gateway/cli/v0.270.1"
+        "flake": "github:inference-gateway/cli/v0.276.2"
       },
       "rustc": {
         "pkg-path": "rustc",
@@ -52,19 +52,18 @@
     {
       "attr_path": "cargo-tauri",
       "broken": false,
-      "derivation": "/nix/store/njgv2g3ml4sx7vl5ynm0n2rixzifhl33-tauri-2.12.6.drv",
+      "derivation": "/nix/store/kspmgk0m0jsfgd2napfw3dsy5nzd6pkw-tauri-2.12.6.drv",
       "description": "Build smaller, faster, and more secure desktop applications with a web frontend",
       "install_id": "cargo-tauri",
       "license": "[ Apache-2.0, MIT ]",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=a349d4b3ce421fa2a68b233bf13609665ebf0884",
       "name": "tauri-2.12.6",
       "pname": "cargo-tauri",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T05:47:49.928824Z",
+      "rev": "a349d4b3ce421fa2a68b233bf13609665ebf0884",
+      "rev_count": 1139489,
+      "rev_date": "2026-12-09T18:26:48Z",
+      "scrape_date": "2026-12-12T05:50:39.268129Z",
       "stabilities": [
-        "staging",
         "unstable"
       ],
       "unfree": false,
@@ -82,19 +81,18 @@
     {
       "attr_path": "cargo-tauri",
       "broken": false,
-      "derivation": "/nix/store/25h7p15hdsxhchz1xz35wn7pg36rxkw7-tauri-2.12.6.drv",
+      "derivation": "/nix/store/h6mmsbmk69hb0854pdn2mxnd0jr11m4q-tauri-2.12.6.drv",
       "description": "Build smaller, faster, and more secure desktop applications with a web frontend",
       "install_id": "cargo-tauri",
       "license": "[ Apache-2.0, MIT ]",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=a349d4b3ce421fa2a68b233bf13609665ebf0884",
       "name": "tauri-2.12.6",
       "pname": "cargo-tauri",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T06:15:07.127599Z",
+      "rev": "a349d4b3ce421fa2a68b233bf13609665ebf0884",
+      "rev_count": 1139489,
+      "rev_date": "2026-12-09T18:26:48Z",
+      "scrape_date": "2026-12-12T06:18:08.655924Z",
       "stabilities": [
-        "staging",
         "unstable"
       ],
       "unfree": false,
@@ -112,19 +110,18 @@
     {
       "attr_path": "cargo-tauri",
       "broken": false,
-      "derivation": "/nix/store/qhqmcgivp6r2hsx2q1h5jlaripaaxbg5-tauri-2.12.6.drv",
+      "derivation": "/nix/store/41dpwmfb4g7r0nl4m9szlvl1d6knrb1v-tauri-2.12.6.drv",
       "description": "Build smaller, faster, and more secure desktop applications with a web frontend",
       "install_id": "cargo-tauri",
       "license": "[ Apache-2.0, MIT ]",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=a349d4b3ce421fa2a68b233bf13609665ebf0884",
       "name": "tauri-2.12.6",
       "pname": "cargo-tauri",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T06:43:40.096533Z",
+      "rev": "a349d4b3ce421fa2a68b233bf13609665ebf0884",
+      "rev_count": 1139489,
+      "rev_date": "2026-12-09T18:26:48Z",
+      "scrape_date": "2026-12-12T06:48:24.023280Z",
       "stabilities": [
-        "staging",
         "unstable"
       ],
       "unfree": false,
@@ -326,20 +323,21 @@
       "description": "Incredibly fast JavaScript runtime, bundler, transpiler and package manager – all in one",
       "install_id": "bun",
       "license": "[ MIT, LGPL-2.1-only ]",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=f13cc2263db2091fb4650f8029eb334455cbde33",
       "name": "bun-1.4.4",
       "pname": "bun",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T05:47:49.927884Z",
+      "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+      "rev_count": 1137158,
+      "rev_date": "2026-12-06T07:15:29Z",
+      "scrape_date": "2026-12-10T05:48:23.517814Z",
       "stabilities": [
-        "staging",
-        "unstable"
+        "unstable",
+        "staging"
       ],
       "unfree": false,
       "version": "1.4.4",
       "outputs_to_install": [
+        "out",
         "out"
       ],
       "outputs": {
@@ -356,20 +354,21 @@
       "description": "Incredibly fast JavaScript runtime, bundler, transpiler and package manager – all in one",
       "install_id": "bun",
       "license": "[ MIT, LGPL-2.1-only ]",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=f13cc2263db2091fb4650f8029eb334455cbde33",
       "name": "bun-1.4.4",
       "pname": "bun",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T06:15:07.126394Z",
+      "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+      "rev_count": 1137158,
+      "rev_date": "2026-12-06T07:15:29Z",
+      "scrape_date": "2026-12-10T06:13:54.935975Z",
       "stabilities": [
-        "staging",
-        "unstable"
+        "unstable",
+        "staging"
       ],
       "unfree": false,
       "version": "1.4.4",
       "outputs_to_install": [
+        "out",
         "out"
       ],
       "outputs": {
@@ -386,20 +385,21 @@
       "description": "Incredibly fast JavaScript runtime, bundler, transpiler and package manager – all in one",
       "install_id": "bun",
       "license": "[ MIT, LGPL-2.1-only ]",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=f13cc2263db2091fb4650f8029eb334455cbde33",
       "name": "bun-1.4.4",
       "pname": "bun",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T06:43:40.095388Z",
+      "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+      "rev_count": 1137158,
+      "rev_date": "2026-12-06T07:15:29Z",
+      "scrape_date": "2026-12-10T06:42:10.470266Z",
       "stabilities": [
-        "staging",
-        "unstable"
+        "unstable",
+        "staging"
       ],
       "unfree": false,
       "version": "1.4.4",
       "outputs_to_install": [
+        "out",
         "out"
       ],
       "outputs": {
@@ -416,16 +416,16 @@
       "description": "Downloads your Rust project's dependencies and builds your project",
       "install_id": "cargo",
       "license": "[ MIT, Apache-2.0 ]",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=f13cc2263db2091fb4650f8029eb334455cbde33",
       "name": "cargo-1.99.1",
       "pname": "cargo",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T05:47:49.928406Z",
+      "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+      "rev_count": 1137158,
+      "rev_date": "2026-12-06T07:15:29Z",
+      "scrape_date": "2026-12-10T05:48:23.518341Z",
       "stabilities": [
-        "staging",
-        "unstable"
+        "unstable",
+        "staging"
       ],
       "unfree": false,
       "version": "1.99.1",
@@ -446,16 +446,16 @@
       "description": "Downloads your Rust project's dependencies and builds your project",
       "install_id": "cargo",
       "license": "[ MIT, Apache-2.0 ]",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=f13cc2263db2091fb4650f8029eb334455cbde33",
       "name": "cargo-1.99.1",
       "pname": "cargo",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T06:15:07.127146Z",
+      "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+      "rev_count": 1137158,
+      "rev_date": "2026-12-06T07:15:29Z",
+      "scrape_date": "2026-12-10T06:13:54.936694Z",
       "stabilities": [
-        "staging",
-        "unstable"
+        "unstable",
+        "staging"
       ],
       "unfree": false,
       "version": "1.99.1",
@@ -476,16 +476,16 @@
       "description": "Downloads your Rust project's dependencies and builds your project",
       "install_id": "cargo",
       "license": "[ MIT, Apache-2.0 ]",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=f13cc2263db2091fb4650f8029eb334455cbde33",
       "name": "cargo-1.99.1",
       "pname": "cargo",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T06:43:40.096120Z",
+      "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+      "rev_count": 1137158,
+      "rev_date": "2026-12-06T07:15:29Z",
+      "scrape_date": "2026-12-10T06:42:10.470993Z",
       "stabilities": [
-        "staging",
-        "unstable"
+        "unstable",
+        "staging"
       ],
       "unfree": false,
       "version": "1.99.1",
@@ -506,16 +506,16 @@
       "description": "Bunch of lints to catch common mistakes and improve your Rust code",
       "install_id": "clippy",
       "license": "[ MIT, Apache-2.0 ]",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=f13cc2263db2091fb4650f8029eb334455cbde33",
       "name": "clippy-1.99.1",
       "pname": "clippy",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T05:47:49.934432Z",
+      "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+      "rev_count": 1137158,
+      "rev_date": "2026-12-06T07:15:29Z",
+      "scrape_date": "2026-12-10T05:48:23.530031Z",
       "stabilities": [
-        "staging",
-        "unstable"
+        "unstable",
+        "staging"
       ],
       "unfree": false,
       "version": "1.99.1",
@@ -536,16 +536,16 @@
       "description": "Bunch of lints to catch common mistakes and improve your Rust code",
       "install_id": "clippy",
       "license": "[ MIT, Apache-2.0 ]",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=f13cc2263db2091fb4650f8029eb334455cbde33",
       "name": "clippy-1.99.1",
       "pname": "clippy",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T06:15:07.133731Z",
+      "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+      "rev_count": 1137158,
+      "rev_date": "2026-12-06T07:15:29Z",
+      "scrape_date": "2026-12-10T06:13:54.942825Z",
       "stabilities": [
-        "staging",
-        "unstable"
+        "unstable",
+        "staging"
       ],
       "unfree": false,
       "version": "1.99.1",
@@ -567,16 +567,16 @@
       "description": "Bunch of lints to catch common mistakes and improve your Rust code",
       "install_id": "clippy",
       "license": "[ MIT, Apache-2.0 ]",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=f13cc2263db2091fb4650f8029eb334455cbde33",
       "name": "clippy-1.99.1",
       "pname": "clippy",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T06:43:40.102225Z",
+      "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+      "rev_count": 1137158,
+      "rev_date": "2026-12-06T07:15:29Z",
+      "scrape_date": "2026-12-10T06:42:10.477299Z",
       "stabilities": [
-        "staging",
-        "unstable"
+        "unstable",
+        "staging"
       ],
       "unfree": false,
       "version": "1.99.1",
@@ -598,16 +598,16 @@
       "description": "Task runner / simpler Make alternative written in Go",
       "install_id": "go-task",
       "license": "MIT",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=f13cc2263db2091fb4650f8029eb334455cbde33",
       "name": "go-task-3.53.1",
       "pname": "go-task",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T05:47:49.953934Z",
+      "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+      "rev_count": 1137158,
+      "rev_date": "2026-12-06T07:15:29Z",
+      "scrape_date": "2026-12-10T05:48:23.567344Z",
       "stabilities": [
-        "staging",
-        "unstable"
+        "unstable",
+        "staging"
       ],
       "unfree": false,
       "version": "3.53.1",
@@ -628,16 +628,16 @@
       "description": "Task runner / simpler Make alternative written in Go",
       "install_id": "go-task",
       "license": "MIT",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=f13cc2263db2091fb4650f8029eb334455cbde33",
       "name": "go-task-3.53.1",
       "pname": "go-task",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T06:15:07.206460Z",
+      "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+      "rev_count": 1137158,
+      "rev_date": "2026-12-06T07:15:29Z",
+      "scrape_date": "2026-12-10T06:13:54.982324Z",
       "stabilities": [
-        "staging",
-        "unstable"
+        "unstable",
+        "staging"
       ],
       "unfree": false,
       "version": "3.53.1",
@@ -658,16 +658,16 @@
       "description": "Task runner / simpler Make alternative written in Go",
       "install_id": "go-task",
       "license": "MIT",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=f13cc2263db2091fb4650f8029eb334455cbde33",
       "name": "go-task-3.53.1",
       "pname": "go-task",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T06:43:40.144458Z",
+      "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+      "rev_count": 1137158,
+      "rev_date": "2026-12-06T07:15:29Z",
+      "scrape_date": "2026-12-10T06:42:10.505088Z",
       "stabilities": [
-        "staging",
-        "unstable"
+        "unstable",
+        "staging"
       ],
       "unfree": false,
       "version": "3.53.1",
@@ -688,16 +688,16 @@
       "description": "Safe, concurrent, practical language (wrapper script)",
       "install_id": "rustc",
       "license": "[ MIT, Apache-2.0 ]",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=f13cc2263db2091fb4650f8029eb334455cbde33",
       "name": "rustc-wrapper-1.99.1",
       "pname": "rustc",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T05:47:50.290845Z",
+      "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+      "rev_count": 1137158,
+      "rev_date": "2026-12-06T07:15:29Z",
+      "scrape_date": "2026-12-10T05:48:24.056301Z",
       "stabilities": [
-        "staging",
-        "unstable"
+        "unstable",
+        "staging"
       ],
       "unfree": false,
       "version": "1.99.1",
@@ -721,16 +721,16 @@
       "description": "Safe, concurrent, practical language (wrapper script)",
       "install_id": "rustc",
       "license": "[ MIT, Apache-2.0 ]",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=f13cc2263db2091fb4650f8029eb334455cbde33",
       "name": "rustc-wrapper-1.99.1",
       "pname": "rustc",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T06:15:07.636769Z",
+      "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+      "rev_count": 1137158,
+      "rev_date": "2026-12-06T07:15:29Z",
+      "scrape_date": "2026-12-10T06:13:55.273851Z",
       "stabilities": [
-        "staging",
-        "unstable"
+        "unstable",
+        "staging"
       ],
       "unfree": false,
       "version": "1.99.1",
@@ -754,16 +754,16 @@
       "description": "Safe, concurrent, practical language (wrapper script)",
       "install_id": "rustc",
       "license": "[ MIT, Apache-2.0 ]",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=f13cc2263db2091fb4650f8029eb334455cbde33",
       "name": "rustc-wrapper-1.99.1",
       "pname": "rustc",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T06:43:40.403404Z",
+      "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+      "rev_count": 1137158,
+      "rev_date": "2026-12-06T07:15:29Z",
+      "scrape_date": "2026-12-10T06:42:10.942299Z",
       "stabilities": [
-        "staging",
-        "unstable"
+        "unstable",
+        "staging"
       ],
       "unfree": false,
       "version": "1.99.1",
@@ -787,16 +787,16 @@
       "description": "Tool for formatting Rust code according to style guidelines",
       "install_id": "rustfmt",
       "license": "[ MIT, Apache-2.0 ]",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=f13cc2263db2091fb4650f8029eb334455cbde33",
       "name": "rustfmt-1.99.1",
       "pname": "rustfmt",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T05:47:50.290881Z",
+      "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+      "rev_count": 1137158,
+      "rev_date": "2026-12-06T07:15:29Z",
+      "scrape_date": "2026-12-10T05:48:24.056336Z",
       "stabilities": [
-        "staging",
-        "unstable"
+        "unstable",
+        "staging"
       ],
       "unfree": false,
       "version": "1.99.1",
@@ -817,16 +817,16 @@
       "description": "Tool for formatting Rust code according to style guidelines",
       "install_id": "rustfmt",
       "license": "[ MIT, Apache-2.0 ]",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=f13cc2263db2091fb4650f8029eb334455cbde33",
       "name": "rustfmt-1.99.1",
       "pname": "rustfmt",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T06:15:07.636812Z",
+      "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+      "rev_count": 1137158,
+      "rev_date": "2026-12-06T07:15:29Z",
+      "scrape_date": "2026-12-10T06:13:55.273888Z",
       "stabilities": [
-        "staging",
-        "unstable"
+        "unstable",
+        "staging"
       ],
       "unfree": false,
       "version": "1.99.1",
@@ -847,16 +847,16 @@
       "description": "Tool for formatting Rust code according to style guidelines",
       "install_id": "rustfmt",
       "license": "[ MIT, Apache-2.0 ]",
-      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=f13cc2263db2091fb4650f8029eb334455cbde33",
       "name": "rustfmt-1.99.1",
       "pname": "rustfmt",
-      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-      "rev_count": 1133805,
-      "rev_date": "2026-12-01T01:18:00Z",
-      "scrape_date": "2026-12-03T06:43:40.403441Z",
+      "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+      "rev_count": 1137158,
+      "rev_date": "2026-12-06T07:15:29Z",
+      "scrape_date": "2026-12-10T06:42:10.942341Z",
       "stabilities": [
-        "staging",
-        "unstable"
+        "unstable",
+        "staging"
       ],
       "unfree": false,
       "version": "1.99.1",
@@ -872,12 +872,12 @@
     },
     {
       "install_id": "infer",
-      "locked-url": "github:inference-gateway/cli/566c9cba3434f05ec757c37d9c86137e3dc9c392?narHash=sha256-JaKVUM%2BBe1u1XSlxHLfQumoYkj1Zq%2BM7Kmg3qRv2D0I%3D",
+      "locked-url": "github:inference-gateway/cli/89a5816b3835eec238fcce09fc08bd7d1d8f25d5?narHash=sha256-DHKqzU5dV9Ap1ckRdwqsKxPxOqVKLqZsOrmnmBD/LVs%3D",
       "flake-description": "Inference Gateway CLI - infer",
       "locked-flake-attr-path": "packages.aarch64-darwin.default",
-      "derivation": "/nix/store/abqc0sv7aswwrsykj42nq19wafjx9ss1-infer-0.270.1.drv",
+      "derivation": "/nix/store/5b64dzvxzw5faxq6h7z0b3hnq5ycpz0l-infer-0.276.2.drv",
       "outputs": {
-        "out": "/nix/store/67nnrqp0ga7pw8qn65gvclvr1ik4vvw1-infer-0.270.1"
+        "out": "/nix/store/kxayjdyxhxma46a2grqzdwj08q5syv8p-infer-0.276.2"
       },
       "output-names": [
         "out"
@@ -888,9 +888,9 @@
       "requested-outputs-to-install": [],
       "package-system": "aarch64-darwin",
       "system": "aarch64-darwin",
-      "name": "infer-0.270.1",
+      "name": "infer-0.276.2",
       "pname": "infer",
-      "version": "0.270.1",
+      "version": "0.276.2",
       "description": "Command-line interface for the Inference Gateway - AI model interaction manager",
       "licenses": [
         "MIT"
@@ -901,12 +901,12 @@
     },
     {
       "install_id": "infer",
-      "locked-url": "github:inference-gateway/cli/566c9cba3434f05ec757c37d9c86137e3dc9c392?narHash=sha256-JaKVUM%2BBe1u1XSlxHLfQumoYkj1Zq%2BM7Kmg3qRv2D0I%3D",
+      "locked-url": "github:inference-gateway/cli/89a5816b3835eec238fcce09fc08bd7d1d8f25d5?narHash=sha256-DHKqzU5dV9Ap1ckRdwqsKxPxOqVKLqZsOrmnmBD/LVs%3D",
       "flake-description": "Inference Gateway CLI - infer",
       "locked-flake-attr-path": "packages.aarch64-linux.default",
-      "derivation": "/nix/store/vgz9wwin7kvgdyr3gvyzrq4yn9y1xfxz-infer-0.270.1.drv",
+      "derivation": "/nix/store/jqwjj4h8vkxm4kdp2czin01k5y0vrsl6-infer-0.276.2.drv",
       "outputs": {
-        "out": "/nix/store/vlifxzik9dc2drv94xfimpgd1p0qh8nh-infer-0.270.1"
+        "out": "/nix/store/4hnzk4rjpgzjkfbqknj62n6aggr124q9-infer-0.276.2"
       },
       "output-names": [
         "out"
@@ -917,9 +917,9 @@
       "requested-outputs-to-install": [],
       "package-system": "aarch64-linux",
       "system": "aarch64-linux",
-      "name": "infer-0.270.1",
+      "name": "infer-0.276.2",
       "pname": "infer",
-      "version": "0.270.1",
+      "version": "0.276.2",
       "description": "Command-line interface for the Inference Gateway - AI model interaction manager",
       "licenses": [
         "MIT"
@@ -930,12 +930,12 @@
     },
     {
       "install_id": "infer",
-      "locked-url": "github:inference-gateway/cli/566c9cba3434f05ec757c37d9c86137e3dc9c392?narHash=sha256-JaKVUM%2BBe1u1XSlxHLfQumoYkj1Zq%2BM7Kmg3qRv2D0I%3D",
+      "locked-url": "github:inference-gateway/cli/89a5816b3835eec238fcce09fc08bd7d1d8f25d5?narHash=sha256-DHKqzU5dV9Ap1ckRdwqsKxPxOqVKLqZsOrmnmBD/LVs%3D",
       "flake-description": "Inference Gateway CLI - infer",
       "locked-flake-attr-path": "packages.x86_64-linux.default",
-      "derivation": "/nix/store/lm3ag13l2hqcz2g1dlqqkxi6w915gzcj-infer-0.270.1.drv",
+      "derivation": "/nix/store/j970iwa62fqvk2vdyx47diix2bv3qp4d-infer-0.276.2.drv",
       "outputs": {
-        "out": "/nix/store/fs95vd45q729pspid9nn8r189s9zx7yj-infer-0.270.1"
+        "out": "/nix/store/vr7i1fzbb3jgrw4c2aachpq9i9r7l63i-infer-0.276.2"
       },
       "output-names": [
         "out"
@@ -946,9 +946,9 @@
       "requested-outputs-to-install": [],
       "package-system": "x86_64-linux",
       "system": "x86_64-linux",
-      "name": "infer-0.270.1",
+      "name": "infer-0.276.2",
       "pname": "infer",
-      "version": "0.270.1",
+      "version": "0.276.2",
       "description": "Command-line interface for the Inference Gateway - AI model interaction manager",
       "licenses": [
         "MIT"
