@@ -391,12 +391,27 @@ fn dial(binding: &Binding) -> Result<WebSocket<TcpStream>, String> {
         .max_frame_size(None);
     let url = format!("ws://127.0.0.1:{}/ws", binding.port);
     let (mut ws, _) = tungstenite::client::client_with_config(url, stream, Some(limits))
-        .map_err(|e| format!("infer daemon refused the connection: {e}"))?;
+        .map_err(|e| handshake_failure(binding.port, e))?;
     ws.send(Message::text(hello_frame(&binding.token)))
         .map_err(|e| e.to_string())?;
     let ack = read_text(&mut ws, Instant::now() + HELLO_TIMEOUT)?;
     check_ack(&ack)?;
     Ok(ws)
+}
+
+/// Why the WebSocket upgrade failed. A plain HTTP answer means some other
+/// program listens on the binding's port, so the app never started a daemon.
+fn handshake_failure<R: tungstenite::handshake::HandshakeRole>(
+    port: u16,
+    error: tungstenite::HandshakeError<R>,
+) -> String {
+    match error {
+        tungstenite::HandshakeError::Failure(tungstenite::Error::Http(response)) => format!(
+            "port {port} is held by another program, not the infer daemon (it answered HTTP {}). Quit that program, or set binding.port in ~/.infer/daemon.yaml to a free port",
+            response.status()
+        ),
+        other => format!("infer daemon refused the connection: {other}"),
+    }
 }
 
 /// The connection panel requests share: one dialed connection, kept for the
@@ -1022,6 +1037,28 @@ mod tests {
             serde_json::json!({"type": "stop_thread", "project_dir": "/proj", "id": "s1"})
         );
         assert_eq!(frames[2], "<closed>");
+    }
+
+    #[test]
+    fn a_plain_http_server_on_the_port_is_named_as_another_program() {
+        use std::io::{Read, Write};
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; 1024]);
+            let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
+        });
+        let binding = Binding {
+            port,
+            token: "tok".into(),
+        };
+        let error = dial(&binding).err().unwrap();
+        assert!(
+            error.starts_with(&format!("port {port} is held by another program")),
+            "{error}"
+        );
+        assert!(error.contains("HTTP 404"), "{error}");
     }
 
     #[test]
